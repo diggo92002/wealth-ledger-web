@@ -213,6 +213,14 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
 .hold .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .hold p{margin:2px 0}
 .hold .item{padding:4px 0 0;border:0;justify-content:flex-start}
+#btnGear{display:none}
+@media(max-width:640px){
+  nav #btnGear{display:flex;align-items:center;justify-content:center;order:10;margin-left:auto;width:40px;min-height:38px;padding:0;background:transparent;border-color:transparent;color:var(--sub)}
+  nav.open #btnGear{background:var(--soft);color:var(--main)}
+  nav #btnGear.warn{color:var(--bad)}
+  nav #tabs{flex:1 1 calc(100% - 60px);min-width:0}
+  nav:not(.open) #viewers,nav:not(.open) #status,nav:not(.open) .wrap>.file,nav:not(.open) .wrap::after{display:none}
+}
 /* 字體大小：只放大內容與視窗，每台裝置各自記 */
 main,#form{zoom:var(--zoom,1)}
 /* 手機不讓手指縮放畫面（字要放大用頂端列的字體按鈕） */
@@ -229,6 +237,7 @@ html{touch-action:pan-x pan-y}
   <button class="file" id="btnImport">匯入 data.json</button>
   <button class="file" id="btnExport">匯出 data.json</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
+  <button type="button" id="btnGear" aria-label="設定" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </div></nav>
 <main class="wrap" id="view"></main>
 <dialog id="dlg"><form id="form" method="dialog"></form></dialog>
@@ -751,6 +760,7 @@ function render(){
   $('#status').textContent=cloudOn()?(cloudError||(store.get(PENDING)==='1'?'尚未同步':'已同步雲端')):linked?'自動存回 data.json':db&&store.get(DIRTY)==='1'?'有變更尚未匯出':'';
   $('#btnLink').hidden=!window.showDirectoryPicker||linked||cloudOn();
   $('#btnLink').textContent=dir?'重新連接':'連接資料夾';
+  queueMicrotask(fitNav);
   // 已雲端同步的裝置不需要手動傳檔
   $('#btnImport').hidden=$('#btnExport').hidden=cloudOn();
   // 同步正常時不需要按鈕；失敗（例如權杖到期）才出現。要停止同步可點狀態文字
@@ -1001,7 +1011,17 @@ function showPage(){
   fitNav();
 }
 // 手機往下捲時只留頁籤那排，上面的按鈕排數不固定，依實際位置收起
-function fitNav(){document.querySelector('nav').style.top=innerWidth<=640?(6-$('#tabs').offsetTop)+'px':''}
+// 手機版上方按鈕平常收起，按齒輪才展開；還沒有資料時直接展開
+let gearOpen=false;
+function fitNav(){
+  const nav=document.querySelector('nav'), open=gearOpen||!db;
+  nav.classList.toggle('open',open);
+  $('#btnGear').setAttribute('aria-expanded',String(open));
+  $('#btnGear').classList.toggle('warn',cloudOn()&&!!cloudError);
+  // 展開時整個頂端列都要看得到
+  nav.style.top=innerWidth<=640?(open?'0px':(6-$('#tabs').offsetTop)+'px'):'';
+}
+document.addEventListener('click',e=>{if(e.target.closest('#btnGear')){gearOpen=!gearOpen;fitNav()}});
 addEventListener('resize',fitNav);
 function pickItems(){
   const f=$('#form'), hide=hiddenKeys(), items=viewItems();
