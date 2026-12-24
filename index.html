@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>錢生錢</title>
+<title>財源滾滾</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
 <style>
 :root{--main:#1b6b4b;--bg:#f7f6f1;--card:#fff;--text:#17231d;--sub:#6c786f;--line:#e5e7df;--soft:#dff2e5;--warn:#e98a58;--bad:#c0392b}
 *{box-sizing:border-box}
@@ -179,7 +181,7 @@ section{scroll-margin-top:72px}
 @media(max-width:640px){
   .fold>summary{padding:12px 14px;flex-wrap:wrap;position:relative;padding-right:36px}
   .fold>summary::after{position:absolute;right:16px;top:19px}
-  .fold .nums{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:left;margin-right:-22px}
+  .fold .nums{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;white-space:nowrap;gap:8px 16px;text-align:left;margin-right:-22px}
   .fold .nums .big{font-size:14px}
   .fold .body{padding:0 14px 14px}
 }
@@ -204,6 +206,8 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
   nav #status:empty+*{margin-left:0}
   nav:not(:has(#status:not(:empty))) #viewers [data-pick]{margin-left:auto}
 }
+/* 字體大小：只放大內容與視窗，每台裝置各自記 */
+main,#form{zoom:var(--zoom,1)}
 </style>
 </head>
 <body>
@@ -822,6 +826,8 @@ async function resume(){
 
 /* ---- 雲端同步：讀寫私人儲存庫裡的 data.json。權杖只存在這台裝置的瀏覽器，不寫進程式 ---- */
 const SYNC_URL='https://api.github.com/repos/diggo92002/wealth-ledger/contents/data.json';
+const ZOOM='貸款統計-字體';
+const applyZoom=()=>document.documentElement.style.setProperty('--zoom',store.get(ZOOM)||'1');
 const TOKEN='貸款統計-權杖', CLOUD_SHA='貸款統計-雲端版本', PENDING='貸款統計-待同步';
 let cloudError='', cloudQueue=Promise.resolve();
 const cloudOn=()=>!!store.get(TOKEN);
@@ -965,6 +971,7 @@ function pickItems(){
     const head=x.group===group?'':`<h3>${esc(group=x.group)}</h3>`;
     return head+`<label class="chk"><input type="checkbox" name="${x.k}" ${hide.has(x.k)?'':'checked'}>${esc(x.label)}</label>`;
   }).join('')+
+  '<h3>字體大小</h3><label>只影響這台裝置<select name="zoom">'+[['1','標準'],['1.15','大'],['1.3','特大']].map(([v,t])=>`<option value="${v}" ${(store.get(ZOOM)||'1')===v?'selected':''}>${t}</option>`).join('')+'</select></label>'+
   // 戶名只在第一個帳戶的檢視可改
   (viewer()?'':'<h3>戶名</h3>'+db.accounts.map((a,i)=>`<label>第 ${i+1} 個帳戶<input name="name-${i}" value="${esc(a.name)}" required autocomplete="off"></label>`).join(''))+
   '<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
@@ -973,6 +980,7 @@ function pickItems(){
     let renamed=false;
     db.accounts.forEach((a,i)=>{const v=f.elements['name-'+i]?.value.trim();if(v&&v!==a.name){a.name=v;renamed=true}});
     if(renamed)save();
+    store.set(ZOOM,f.elements.zoom.value);applyZoom();
     store.set(hiddenKey(),JSON.stringify(items.filter(x=>!f.elements[x.k].checked).map(x=>x.k)));
     render();
   };
@@ -1081,6 +1089,7 @@ $('#btnCloud').onclick=cloudForm;
 $('#status').onclick=()=>{if(cloudOn()&&!viewer())cloudForm()};
 try{const s=store.get(KEY);if(s)db=check(JSON.parse(s))}catch{toast('暫存資料讀取失敗，請重新匯入')}
 render();
+applyZoom();
 catchUp();
 // 已連接雲端的裝置，打開就先抓最新資料
 syncCloud();
