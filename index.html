@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>財源滾滾</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
@@ -194,20 +194,29 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
 #form h3{grid-column:1/-1;margin:8px 0 0;font-size:14px;color:var(--sub)}
 @media print{button,nav{display:none}body{background:#fff}#view>section[hidden]{display:block}}
 #tabs button.on{color:var(--main);font-weight:bold;box-shadow:inset 0 -3px 0 var(--main);border-radius:0}
-/* 手機頂端列：第一排左邊切換檢視，右邊同步狀態與顯示項目；第二排是檔案按鈕 */
+/* 手機頂端列：第一排左邊切換檢視、右邊同步狀態；第二排是功能按鈕 */
 @media(max-width:640px){
   #viewers{display:contents}
   nav #viewers [data-viewer]{order:1}
   nav #status{order:2;margin:0 0 0 auto}
-  nav #viewers [data-pick]{order:3}
-  nav .wrap::after{content:"";order:4;flex-basis:100%}
-  nav .wrap>.file{order:5}
-  nav #btnImport,nav:not(:has(#status:not(:empty))) #btnImport{margin-left:0}
-  nav #status:empty+*{margin-left:0}
-  nav:not(:has(#status:not(:empty))) #viewers [data-pick]{margin-left:auto}
+  nav .wrap::after{content:"";order:3;flex-basis:100%;margin-top:-6px}
+  nav #viewers [data-pick]{order:4}
+  nav #viewers [data-zoom]{order:5}
+  nav .wrap>.file{order:6;margin-left:0}
 }
+.hold{padding:10px 0;border-bottom:1px solid var(--line)}
+.hold:has(+h2){border-bottom:0}
+@media(max-width:640px){.stats.divsum{grid-template-columns:1fr 1fr}}
+.log .head .big{white-space:nowrap}
+.log .foot{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap}
+.log .foot .item{padding:0;border:0;margin-left:auto;flex-wrap:nowrap;gap:4px}
+.hold .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hold p{margin:2px 0}
+.hold .item{padding:4px 0 0;border:0;justify-content:flex-start}
 /* 字體大小：只放大內容與視窗，每台裝置各自記 */
 main,#form{zoom:var(--zoom,1)}
+/* 手機不讓手指縮放畫面（字要放大用頂端列的字體按鈕） */
+html{touch-action:pan-x pan-y}
 </style>
 </head>
 <body>
@@ -469,7 +478,7 @@ function catchUp(){if(db&&syncPayments())save(true)}
 function paymentBlock(){
   const rows=[...db.loanPayments].sort((a,b)=>String(b.due).localeCompare(String(a.due)));
   return block('每月還款（10 號扣款）',
-    note(`每月扣 ${fmt(num(db.loan.monthlyPayment))} 元。10 號到了自動記一筆估算值，已還本金、已付利息、剩餘貸款跟著更新。和銀行明細不同時按「編輯」改掉。`)+
+    note('系統估算值，請依銀行明細編輯')+
     (rows.map(p=>item(esc(p.due),`本金 ${fmt(num(p.principal))}・利息 ${fmt(num(p.interest))}${p.note?'・'+esc(p.note):''}`,yuan(num(p.principal)+num(p.interest))+(p.auto?`<button class="alt" data-edit="loanPayments" data-id="${p.id}">編輯</button>`:ops('loanPayments',p.id)))).join('')||empty(`尚無紀錄，下次扣款日 ${nextDebit()}`)));
 }
 
@@ -548,7 +557,7 @@ function offsetTable(){
   const withIt=Math.max(0,left()-Math.max(0,off))*r, without=left()*r;
   const row=(name,y)=>`<tr><td>${name}</td><td>${fmt(y/12)} 元</td><td>${fmt(y)} 元</td></tr>`;
   return `<table class="cmp"><thead><tr><th></th><th>每月利息</th><th>一年利息</th></tr></thead><tbody>${
-    row(`有抵利（帳戶餘額 ${fmt(off)} 元）`,withIt)}${row('無抵利（帳戶沒有存款）',without)}${row('<b>抵利節省</b>',without-withIt)}</tbody></table>`;
+    row(`有抵利（帳戶餘額 ${fmt(off)} 元）`,withIt)}${row('無抵利',without)}${row('<b>抵利節省</b>',without-withIt)}</tbody></table>`;
 }
 /* ---- 各區塊 ---- */
 function home(s){
@@ -579,15 +588,13 @@ function home(s){
   block('貸款帳戶（抵利）',
     `<div class="stats">${stat2('帳戶餘額',yuan(off))}${stat2('實際計息貸款',yuan(Math.max(0,left()-Math.max(0,off))))}${stat2('每月約省利息',yuan(saving()))}</div>`+
     offsetTable()+
-    note(`餘額自動計算：撥款 ${fmt(lc.amount)}－轉給股票帳戶等 ${fmt(lc.out)}＋轉回存入 ${fmt(lc.back)}－貸款帳戶支出 ${fmt(lc.fees)}－已繳還款 ${fmt(lc.paid)}。`)+
     (lc.undated.length?note(`另有 ${lc.undated.length} 筆貸款帳戶支出（${fmt(sum(lc.undated,f=>num(f.amount)))} 元）沒填日期或還沒到，先不扣。`):'')+
-    note('和銀行餘額不同時，通常是漏記。自己存錢進來，記一筆轉到「貸款帳戶」的轉帳。'),
+    note('自行存入請記一筆轉帳到「貸款帳戶」'),
     addBtn('transfers','新增轉帳'))+
   block('貸款資金分配',
     bar(alloc.map(a=>[amount?a[1]/amount*100:0,a[2]]))+
     alloc.map(a=>line(`<span class="dot" style="background:${a[2]}"></span>${esc(a[0])}`,yuan(a[1]))).join('')+
-    (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(lc.back?note(`其中 ${fmt(lc.back)} 元是後來存入或轉回貸款帳戶的錢。`):'')+
-    note(`自付費用 ${fmt(feeSum(f=>f.fundSource==='自付費用'))} 元不列入貸款分配；貸款帳戶支出 ${fmt(feeSum(f=>f.fundSource==='貸款帳戶支出'))} 元由貸款帳戶扣款。`)),
+    (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(lc.back?note(`其中 ${fmt(lc.back)} 元是後來存入或轉回貸款帳戶的錢。`):'')),
   block('股利還款覆蓋率',
     line('月平均股利（預估）',yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
     line('每月還款',yuan(pay))+bar([[100,COLORS[4]]])+
@@ -599,7 +606,7 @@ function spending(){
   const list=db.fees.filter(f=>f.fundSource!=='貸款帳戶支出');
   const total=f=>sum(list.filter(f),x=>num(x.amount)), all=total(()=>true);
   const auto=db.fees.filter(f=>f.fundSource==='貸款帳戶支出');
-  const feeItem=f=>item(esc(f.name),[f.date||'日期未填',f.category,f.payer&&partyName(f.payer)+'付',f.paymentMethod,f.note].filter(Boolean).map(esc).join('・'),yuan(num(f.amount))+ops('fees',f.id));
+  const feeItem=f=>item(esc(f.name),[f.date||'日期未填',f.category!==f.name&&f.category,f.payer&&f.payer!=='帳戶扣款'&&partyName(f.payer)+'付',f.paymentMethod!=='帳戶扣款'&&f.paymentMethod,f.note].filter(Boolean).map(esc).join('・'),yuan(num(f.amount))+ops('fees',f.id));
   const base=Math.max(0,left()-Math.max(0,loanCash().bal)), interest=base*rate()/100, yearlyFee=sum(db.fees.filter(f=>String(f.note).includes('每年')),f=>num(f.amount));
   const payers=[...new Set(['我','老婆',...list.map(f=>f.payer).filter(Boolean)].map(partyName))].filter(p=>p!=='帳戶扣款'&&total(f=>f.payer&&partyName(f.payer)===p));
   const cats=[...new Set([...CATS,...list.map(f=>f.category||'其他')])].filter(c=>total(f=>(f.category||'其他')===c));
@@ -609,7 +616,7 @@ function spending(){
     `<div class="label" style="margin-top:14px">每一筆支出</div>`+
     (byDate(list).map(feeItem).join('')||empty())+
     (auto.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}</details>`:'')+
-    `<div class="box" style="margin-top:12px">年成本估算：每年利息約 ${fmt(interest)} 元（實際計息貸款 ${fmt(base)} × ${rateText()}%）＋每年固定支出 ${fmt(yearlyFee)} 元 ＝ <b>每年約 ${fmt(interest+yearlyFee)} 元</b>${yearlyFee?'（固定支出指備註有「每年」的紀錄）':''}</div>`,
+    `<div class="box" style="margin-top:12px"><div class="label">年成本估算</div><div class="big">每年約 ${fmt(interest+yearlyFee)} 元</div><div class="label">利息 ${fmt(interest)}${yearlyFee?'＋固定支出 '+fmt(yearlyFee):''}</div></div>`,
     addBtn('fees','新增支出'));
 }
 function loanSection(){
@@ -623,8 +630,8 @@ function loanSection(){
   </div></div>`+
   paymentBlock()+
   block('利率調整紀錄',
-    note(`每年 2/20、5/20、8/20、11/20 調整。目前利率 ${rateText()}%，下次調整日 ${nextAdjust()}。每月還款金額以銀行通知為準，請在「編輯貸款數字」更新。`)+
-    (byDate(db.rateAdjustments).map(r=>item(`${esc(r.rate)}%`,esc(r.date)+(r.note?'・'+esc(r.note):''),ops('rateAdjustments',r.id))).join('')||empty()),
+    note('每年 2、5、8、11 月 20 日調整')+
+    (byDate(db.rateAdjustments).map(r=>item(`${esc(r.rate)}%`,esc(r.date)+(r.note?'・'+esc(r.note):''),ops('rateAdjustments',r.id))).join('')||empty('尚無調整紀錄')),
     addBtn('rateAdjustments','新增利率調整'));
 }
 // 移動平均法算買進均價
@@ -645,14 +652,36 @@ function accountCard(x,i){
     `<div class="stats">${stat2('本金（投入）',yuan(x.principal))}${stat2('累計已領股利',yuan(x.div))}${stat2('股票市值',yuan(x.mv))}${stat2('可用現金（含股利）',yuan(x.cash))}${stat2('個人資產（市值＋可用現金）',yuan(x.asset))}${stat2('賺賠（個人資產－本金）',pl(x.gain))}</div>`+
     bar([[stockPct,COLORS[i]]])+note(`股票 ${stockPct.toFixed(0)}%・可用現金 ${(100-stockPct).toFixed(0)}%`)+
     `<h2>持股${pricing?'<span class="label">現價更新中…</span>':''}</h2>`+(priceError?`<div class="notice">${esc(priceError)}</div>`:'')+
-    (held.map(([c,n])=>{const p=priceOf(c), avg=avgPrice(a.id,c);return item(esc(c+' '+stockName(c)),`${fmt(n)} 股・買進均價 ${price(avg)}・未實現 ${pl(n*(p.v-avg))}・占個人資金 ${pctText(n*p.v,x.mv+x.cash)}`,`${yuan(n*p.v)}<button class="alt" data-price="${esc(c)}">現價 ${price(p.v)}（${p.est?'未更新':esc(String(p.date).slice(5))+(p.source?' 收盤':' 手動')}）</button>`)}).join('')||empty('尚無持股'))+
+    (held.map(([c,n])=>{const p=priceOf(c), avg=avgPrice(a.id,c), value=n*p.v, total=x.mv+x.cash;
+      // 三層：名稱與市值、持股說明與上限、按鈕
+      return `<div class="hold"><div class="head"><span>${esc(c+' '+stockName(c))}</span><span class="big">${yuan(value)}</span></div>`+
+        note(`${fmt(n)} 股・均價 ${price(avg)}・未實現 ${pl(n*(p.v-avg))}`)+
+        note(`占個人資金 ${pctText(value,total)}${limitNote(a,c,value,total)}`)+
+        `<div class="item"><div class="right"><button class="alt" data-price="${esc(c)}">現價 ${price(p.v)}（${p.est?'未更新':esc(String(p.date).slice(5))+(p.source?' 收盤':' 手動')}）</button><button class="alt" data-limit="${esc(c)}" data-owner="${a.id}">設上限</button></div></div></div>`}).join('')||empty('尚無持股'))+
     `<h2>買賣紀錄${addBtn('trades','新增買賣',a.id)}</h2>`+
-    (trades.map(t=>item(`${tag(t.side==='sell'?'賣出':'買進')} ${esc(t.stockCode+' '+t.stockName)} ${ready(t)?'':tag('預備紀錄，未計入')}`,`${esc(t.date)||'日期未填'}・${num(t.shares)?fmt(t.shares)+' 股':'股數未填'}・${num(t.price)?'單價 '+price(t.price):'價格未填'}・手續費 ${fmt(num(t.fee))}${t.side==='sell'?'・交易稅約 '+fmt(taxOf(t)):''}`,(ready(t)?yuan(t.side==='sell'?tradeCost(t)-num(t.fee)-taxOf(t):-(tradeCost(t)+num(t.fee))):'—')+ops('trades',t.id))).join('')||empty())+
+    (trades.map(t=>{
+      const sell=t.side==='sell', amount=sell?tradeCost(t)-num(t.fee)-taxOf(t):tradeCost(t)+num(t.fee);
+      const sub=[esc(t.date)||'日期未填',num(t.shares)?fmt(t.shares)+' 股':'股數未填',num(t.price)?'@ '+price(t.price):'價格未填'];
+      // 手續費、交易稅是 0 就不寫
+      if(num(t.fee))sub.push('手續費 '+fmt(num(t.fee)));
+      if(sell&&ready(t))sub.push('交易稅約 '+fmt(taxOf(t)));
+      return logRow(`${tag(sell?'賣出':'買進')} ${esc(t.stockCode+' '+t.stockName)}${ready(t)?'':' '+tag('預備，未計入')}`,
+        ready(t)?`${sell?'+':'−'}${fmt(amount)}<small>元</small>`:'—',sub.join('・'),ops('trades',t.id));
+    }).join('')||empty())+
     `<h2>股利紀錄${addBtn('dividends','新增股利',a.id)}</h2>`+
-    (divs.map(d=>item(esc(d.stockCode+' '+stockName(d.stockCode))+(d.toLoan?' '+tag('回貸款帳戶'):''),esc(d.date)+(d.note?'・'+esc(d.note):''),yuan(num(d.amount))+ops('dividends',d.id))).join('')||empty()));
+    (divs.map(d=>logRow(esc(d.stockCode+' '+stockName(d.stockCode))+(d.toLoan?' '+tag('回貸款帳戶'):''),
+      `+${fmt(num(d.amount))}<small>元</small>`,esc(d.date)+(d.note?'・'+esc(d.note):''),ops('dividends',d.id))).join('')||empty()));
+}
+// 紀錄列：上層名稱與金額，下層明細與編輯、刪除
+const logRow=(title,amount,sub,buttons)=>`<div class="hold log"><div class="head"><span>${title}</span><span class="big">${amount}</span></div><div class="foot"><span class="label">${sub}</span><span class="item">${buttons}</span></div></div>`;
+function limitNote(a,code,value,total){
+  const pct=num(a.limits?.[code]);
+  if(!pct)return '';
+  const room=Math.round(total*pct/100-value);
+  return `・上限 ${pct}%・`+(room>=0?`還可買 ${fmt(room)} 元`:`<span style="color:var(--bad);font-weight:bold">超過上限 ${fmt(-room)} 元</span>`);
 }
 function accountSection(s){
-  return `<h2><span>股票帳戶<small>點選帳戶可檢視持股、買賣與股利紀錄。股利不計入本金；股利再投資時，請先登錄股利，再登錄買進。</small></span></h2>${s.map(accountCard).join('')}`;
+  return `<h2><span>股票帳戶<small>點選帳戶展開明細</small></span></h2>${s.map(accountCard).join('')}`;
 }
 function dividendSection(s){
   const y=yearly(), list=events(), pay=num(db.loan.monthlyPayment), [yy,mm]=today().split('-').map(Number);
@@ -669,9 +698,9 @@ function dividendSection(s){
   }));
   const idle=db.dividendOverrides.filter(o=>!s.some(x=>x.h[o.stockCode]));
   return `<h2>配息公告（自動查詢）<button class="alt" data-query="1" ${querying?'disabled':''}>${querying?'查詢中…':'立即查詢配息公告'}</button></h2>
-  ${pendingBlock()}<div class="card">${note(`資料來源：臺灣證券交易所除權除息預告表與 ETF 分配收益（只含上市，上櫃請手動填）。上次查詢：${esc(store.get(QUERIED)||'尚未查詢')}。查不到或金額未公告的標「待確認」，不估算。`)}
+  ${pendingBlock()}<div class="card">${note(`證交所公告（僅上市）・${store.get(QUERIED)?'更新 '+esc(String(store.get(QUERIED)).slice(5)):'尚未查詢'}`)}
     ${queryError?`<div class="notice">${esc(queryError)}</div>`:''}
-    <div class="stats">${stat2('全年預估股利（已公告部分）',yuan(y.all),'box')}${stat2('平均每月股利',yuan(y.all/12),'box')}${stat2(esc(accName(0))+'的股利覆蓋每月貸款',y.known?pctText(y.mine/12,pay):'—','box')}</div></div>`+
+    <div class="stats divsum">${stat2('全年預估股利',yuan(y.all),'box')}${stat2('平均每月股利',yuan(y.all/12),'box')}</div></div>`+
   block('每月股利月曆（全部帳戶合計，依除息日月份）',
     months.map(x=>line(`<b>${x.m}</b><div class="label">${x.ev.map(e=>esc(`${e.exDate.slice(5)} ${e.stockCode}`)).join('、')}</div>`,yuan(x.total))).join('')||empty('目前沒有已公告金額的配息，公告後顯示。')
   )+
@@ -699,13 +728,13 @@ function transferSection(){
   const lc=loanCash();
   const rows=parties.map(p=>{
     // 貸款帳戶的轉入含銀行撥款，轉出含支出與每月還款，淨額＝帳戶餘額
-    if(p==='貸款帳戶')return line(`<b>貸款帳戶（抵利）</b> <span class="label">撥款與存入 ${fmt(lc.amount+lc.back+lc.fromDiv)} 元・轉出、支出與還款 ${fmt(lc.out+lc.fees+lc.paid)} 元</span>`,`餘額 ${fmt(lc.bal)} 元`);
+    if(p==='貸款帳戶')return line(`<b>貸款帳戶</b> <span class="label">轉入 ${fmt(lc.amount+lc.back+lc.fromDiv)} 元・轉出 ${fmt(lc.out+lc.fees+lc.paid)} 元</span>`,`餘額 ${fmt(lc.bal)} 元`);
     const i=WHO.indexOf(p), match=v=>i<0?v===p:isAcc(v,i);
     const tin=sum(db.transfers.filter(t=>match(t.toParty)),t=>num(t.amount)), tout=sum(db.transfers.filter(t=>match(t.fromParty)),t=>num(t.amount));
     return line(`<b>${esc(partyName(p))}</b> <span class="label">轉入 ${fmt(tin)} 元・轉出 ${fmt(tout)} 元</span>`,`淨 ${tin>tout?'+':''}${fmt(tin-tout)} 元`);
   });
   return `<h2>轉帳紀錄${addBtn('transfers','新增轉帳紀錄')}</h2>`+
-  `<div class="card">${note('這裡是記帳紀錄，不是真的轉帳。實際轉帳要在銀行操作，轉完回來記一筆，貸款帳戶餘額會自動更新。')}
+  `<div class="card">${note('僅供記帳，不會實際轉帳')}
   <h2>每戶累計轉入／轉出</h2>${rows.join('')}</div>`+
   fold('transfers','每一筆轉帳',`<span class="label">${db.transfers.length} 筆，共 ${fmt(sum(db.transfers,t=>num(t.amount)))} 元</span>`,`${byDate(db.transfers).map(t=>item(esc(partyName(t.fromParty)+' → '+partyName(t.toParty)),esc(t.date)+(t.note?'・'+esc(t.note):''),yuan(num(t.amount))+ops('transfers',t.id))).join('')||empty()}`);
 }
@@ -828,6 +857,14 @@ async function resume(){
 const SYNC_URL='https://api.github.com/repos/diggo92002/wealth-ledger/contents/data.json';
 const ZOOM='貸款統計-字體';
 const applyZoom=()=>document.documentElement.style.setProperty('--zoom',store.get(ZOOM)||'1');
+// 頂端列按一下換一級：標準 → 大 → 特大
+const ZOOMS=[['1','標準'],['1.15','大'],['1.3','特大']];
+const zoomIndex=()=>Math.max(0,ZOOMS.findIndex(z=>z[0]===store.get(ZOOM)));
+function zoomName(){return ZOOMS[zoomIndex()][1]}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[data-zoom]'))return;
+  store.set(ZOOM,ZOOMS[(zoomIndex()+1)%ZOOMS.length][0]);applyZoom();render();
+});
 const TOKEN='貸款統計-權杖', CLOUD_SHA='貸款統計-雲端版本', PENDING='貸款統計-待同步';
 let cloudError='', cloudQueue=Promise.resolve();
 const cloudOn=()=>!!store.get(TOKEN);
@@ -939,7 +976,7 @@ const hiddenKey=()=>viewer()?HIDDEN:HIDDEN+'-0';
 const hiddenKeys=()=>{try{return new Set(JSON.parse(store.get(hiddenKey())||'[]'))}catch{return new Set()}};
 const viewer=()=>db?.accounts[1]&&store.get(VIEWER)==='1'?1:0;
 function applyView(){
-  $('#viewers').innerHTML=db&&db.accounts[1]?[0,1].map(i=>`<button class="file ${viewer()===i?'on':''}" data-viewer="${i}">${esc(accName(i))}</button>`).join('')+'<button class="file" data-pick="1">選擇顯示項目</button>':'';
+  $('#viewers').innerHTML=db&&db.accounts[1]?[0,1].map(i=>`<button class="file ${viewer()===i?'on':''}" data-viewer="${i}">${esc(accName(i))}</button>`).join('')+'<button class="file" data-zoom="1">字體：'+zoomName()+'</button><button class="file" data-pick="1">選擇顯示項目</button>':'';
   // 第二個帳戶的檢視只看資料，不放同步與傳檔按鈕（切回第一個帳戶才有）
   document.querySelectorAll('nav .wrap>button.file').forEach(b=>b.style.display=viewer()?'none':'');
   if(db){
@@ -971,7 +1008,6 @@ function pickItems(){
     const head=x.group===group?'':`<h3>${esc(group=x.group)}</h3>`;
     return head+`<label class="chk"><input type="checkbox" name="${x.k}" ${hide.has(x.k)?'':'checked'}>${esc(x.label)}</label>`;
   }).join('')+
-  '<h3>字體大小</h3><label>只影響這台裝置<select name="zoom">'+[['1','標準'],['1.15','大'],['1.3','特大']].map(([v,t])=>`<option value="${v}" ${(store.get(ZOOM)||'1')===v?'selected':''}>${t}</option>`).join('')+'</select></label>'+
   // 戶名只在第一個帳戶的檢視可改
   (viewer()?'':'<h3>戶名</h3>'+db.accounts.map((a,i)=>`<label>第 ${i+1} 個帳戶<input name="name-${i}" value="${esc(a.name)}" required autocomplete="off"></label>`).join(''))+
   '<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
@@ -980,7 +1016,6 @@ function pickItems(){
     let renamed=false;
     db.accounts.forEach((a,i)=>{const v=f.elements['name-'+i]?.value.trim();if(v&&v!==a.name){a.name=v;renamed=true}});
     if(renamed)save();
-    store.set(ZOOM,f.elements.zoom.value);applyZoom();
     store.set(hiddenKey(),JSON.stringify(items.filter(x=>!f.elements[x.k].checked).map(x=>x.k)));
     render();
   };
@@ -1064,6 +1099,17 @@ document.addEventListener('click',e=>{
   else if(d.edit)editRecord(d.edit,+d.id);
   else if(d.del){if(confirm('確定刪除這筆紀錄？')){const before=snap();db[d.del]=db[d.del].filter(x=>x.id!==+d.id);save();report('已刪除',before)}}
   else if(d.loan)openForm('編輯貸款總帳',FORMS.loan,db.loan,out=>{Object.keys(out).forEach(k=>{if(k!=='loanDate'&&out[k]==='')out[k]=0});Object.assign(db.loan,out)});
+  else if(d.limit){const c=d.limit, idx=db.accounts.findIndex(x=>x.id===+d.owner), a=db.accounts[idx];
+    // 同一帳戶目前持股的上限合計不能超過 100%
+    const used=sum(Object.entries(stats()[idx].h),([code,n])=>n&&code!==c?num(a.limits?.[code]):0);
+    const room=+Math.max(0,100-used).toFixed(2);
+    openForm(accName(idx)+'・'+c+' '+stockName(c)+' 持股上限',[['pct',`最多占個人總資金幾％（其他持股已設 ${+used.toFixed(2)}%，這檔最多 ${room}%；留空＝不設限）`,'number']],{pct:a.limits?.[c]??''},out=>{
+      const pct=Math.min(room,Math.max(0,num(out.pct)));
+      a.limits={...a.limits};if(pct)a.limits[c]=pct;else delete a.limits[c];
+    });
+    // 超過可填的數字時，瀏覽器會擋下並提示
+    Object.assign($('#form').elements.pct,{min:'0',max:String(room),step:'any'});
+  }
   else if(d.price){const c=d.price;openForm(c+' 現價',FORMS.price,db.prices.find(p=>p.stockCode===c)||{},out=>{db.prices=db.prices.filter(p=>p.stockCode!==c);db.prices.push({id:newId(),stockCode:c,price:out.price,date:today()})})}
 });
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.fold;if(k)e.target.open?opened.add(k):opened.delete(k)},true);
@@ -1089,6 +1135,8 @@ $('#btnCloud').onclick=cloudForm;
 $('#status').onclick=()=>{if(cloudOn()&&!viewer())cloudForm()};
 try{const s=store.get(KEY);if(s)db=check(JSON.parse(s))}catch{toast('暫存資料讀取失敗，請重新匯入')}
 render();
+// iPhone 的 Safari 不理會 viewport 的限制，要另外擋掉雙指手勢
+['gesturestart','gesturechange'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
 applyZoom();
 catchUp();
 // 已連接雲端的裝置，打開就先抓最新資料
