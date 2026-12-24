@@ -192,6 +192,18 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
 #form h3{grid-column:1/-1;margin:8px 0 0;font-size:14px;color:var(--sub)}
 @media print{button,nav{display:none}body{background:#fff}#view>section[hidden]{display:block}}
 #tabs button.on{color:var(--main);font-weight:bold;box-shadow:inset 0 -3px 0 var(--main);border-radius:0}
+/* 手機頂端列：第一排左邊切換檢視，右邊同步狀態與顯示項目；第二排是檔案按鈕 */
+@media(max-width:640px){
+  #viewers{display:contents}
+  nav #viewers [data-viewer]{order:1}
+  nav #status{order:2;margin:0 0 0 auto}
+  nav #viewers [data-pick]{order:3}
+  nav .wrap::after{content:"";order:4;flex-basis:100%}
+  nav .wrap>.file{order:5}
+  nav #btnImport,nav:not(:has(#status:not(:empty))) #btnImport{margin-left:0}
+  nav #status:empty+*{margin-left:0}
+  nav:not(:has(#status:not(:empty))) #viewers [data-pick]{margin-left:auto}
+}
 /* 密碼鎖 */
 #lock{display:none}
 body.locked nav,body.locked main{display:none!important}
@@ -710,6 +722,8 @@ function render(){
   $('#status').textContent=cloudOn()?(cloudError||(store.get(PENDING)==='1'?'尚未同步':'已同步雲端')):linked?'自動存回 data.json':db&&store.get(DIRTY)==='1'?'有變更尚未匯出':'';
   $('#btnLink').hidden=!window.showDirectoryPicker||linked||cloudOn();
   $('#btnLink').textContent=dir?'重新連接':'連接資料夾';
+  // 已雲端同步的裝置不需要手動傳檔
+  $('#btnImport').hidden=$('#btnExport').hidden=cloudOn();
   if(!db){$('#view').innerHTML='<div class="card empty">尚無資料。請按上方「雲端同步」，或「匯入 data.json」。</div>';return}
   const s=stats(), y=window.scrollY;
   const [overview,loanCards,cover]=home(s);
@@ -922,7 +936,9 @@ const hiddenKey=()=>viewer()?HIDDEN:HIDDEN+'-0';
 const hiddenKeys=()=>{try{return new Set(JSON.parse(store.get(hiddenKey())||'[]'))}catch{return new Set()}};
 const viewer=()=>db?.accounts[1]&&store.get(VIEWER)==='1'?1:0;
 function applyView(){
-  $('#viewers').innerHTML=db&&db.accounts[1]?[0,1].map(i=>`<button class="file ${viewer()===i?'on':''}" data-viewer="${i}">${esc(accName(i))}</button>`).join('')+'<button class="file" data-pick="1">選擇顯示項目</button>':'';
+  $('#viewers').innerHTML=db&&db.accounts[1]?[0,1].map(i=>`<button class="file ${viewer()===i?'on':''}" data-viewer="${i}">${esc(accName(i))}</button>`).join('')+(viewer()?'':'<button class="file" data-pick="1">選擇顯示項目</button>'):'';
+  // 第二個帳戶的檢視只看資料，不放同步與傳檔按鈕（切回第一個帳戶才有）
+  document.querySelectorAll('nav .wrap>button.file').forEach(b=>b.style.display=viewer()?'none':'');
   if(db){
     const hide=hiddenKeys();
     viewItems().filter(x=>hide.has(x.k)).forEach(x=>{const el=x.el();if(el)el.style.display='none'});
