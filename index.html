@@ -269,6 +269,8 @@ const LISTS=['accounts','announcements','dividendOverrides','dividends','fees','
 function check(d){
   if(!d||typeof d!=='object'||!d.loan||!Array.isArray(d.accounts))throw new Error('不是貸款統計的資料檔');
   LISTS.forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});
+  // 舊格式的持股上限（四人共用）搬到第一個帳戶名下；該帳戶已經設過的以新的為準
+  if(d.limits&&d.accounts[0]){d.accounts[0].limits={...d.limits,...d.accounts[0].limits};delete d.limits}
   return d;
 }
 function newId(){return Math.max(0,...LISTS.flatMap(k=>db[k].map(x=>num(x.id))))+1}
