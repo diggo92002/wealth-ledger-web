@@ -204,25 +204,9 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
   nav #status:empty+*{margin-left:0}
   nav:not(:has(#status:not(:empty))) #viewers [data-pick]{margin-left:auto}
 }
-/* 密碼鎖 */
-#lock{display:none}
-body.locked nav,body.locked main{display:none!important}
-body.locked #lock{display:block;max-width:340px;margin:18vh auto 0;padding:0 16px}
-#lock form{display:flex;flex-direction:column;gap:10px}
-#lock input{width:100%;box-sizing:border-box;height:44px;font-size:16px}
-#lock h2{margin:0}
-#lock .err{color:#c0392b;font-size:13px;min-height:1.2em}
 </style>
 </head>
-<body class="locked">
-<div id="lock"><div class="card"><form id="lockForm" autocomplete="off">
-  <h2 id="lockTitle"></h2>
-  <div class="label" id="lockHint"></div>
-  <input type="password" id="pw" placeholder="密碼" required>
-  <input type="password" id="pw2" placeholder="再輸入一次">
-  <div class="err" id="lockErr"></div>
-  <button id="lockBtn"></button>
-</form></div></div>
+<body>
 <nav><div class="wrap">
   <div id="tabs"></div>
   <span id="viewers"></span>
@@ -386,9 +370,13 @@ async function updatePrices(){
   if(!db||pricing)return;
   pricing=true;priceError='';pricedAt=Date.now();render();
   try{
-    const res=await fetch(TWSE_DAY,{cache:'no-store',signal:AbortSignal.timeout(20000)});
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    const rows=(await res.text()).trim().split(/\r?\n/).map(l=>l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.replace(/^"|"$/g,'').trim()));
+    // 證交所偶爾回應很慢：多等一點，失敗再試一次
+    const get=async()=>{
+      const res=await fetch(TWSE_DAY,{cache:'no-store',signal:AbortSignal.timeout(45000)});
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      return res.text();
+    };
+    const rows=(await get().catch(get)).trim().split(/\r?\n/).map(l=>l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.replace(/^"|"$/g,'').trim()));
     const at=k=>rows[0].indexOf(k), iDate=at('日期'), iCode=at('證券代號'), iClose=at('收盤價');
     if([iDate,iCode,iClose].some(i=>i<0))throw new Error('回應格式不符');
     const codes=new Set(db.trades.map(t=>t.stockCode));
@@ -407,7 +395,11 @@ async function updatePrices(){
     pricing=false;
     if(changed)save(true);else render();
   }catch(err){
-    pricing=false;priceError='現價更新失敗（'+err.message+'），仍顯示上次的價格。';render();
+    pricing=false;pricedAt=0;
+    // 持股都已經是今天的價格時，不用警告
+    const stale=db.trades.some(t=>{const p=priceOf(t.stockCode);return p.est||p.date!==today()});
+    const why=err.name==='TimeoutError'?'證交所回應太慢':err.message;
+    priceError=stale?'現價更新失敗（'+why+'），仍顯示上次的價格。':'';render();
   }
 }
 const blank=v=>v===''||v==null;
@@ -1084,49 +1076,17 @@ $('#btnExport').onclick=()=>{
   store.set(DIRTY,'0');store.set(LAST_EXPORT,stamp());render();toast('已匯出');
 };
 
-/* ---- 密碼鎖：只擋畫面，資料檔沒有加密。密碼不寫在程式裡，只在瀏覽器存雜湊值 ---- */
-const LOCK='貸款統計-密碼', UNLOCKED='貸款統計-已解鎖';
-const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
-async function digest(pw,salt){
-  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
-  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:200000},key,256));
-}
-function unlock(){
-  store.set(UNLOCKED,'1');
-  document.body.classList.remove('locked');fitNav();
-  setTimeout(syncCloud);
-}
-function initLock(){
-  let saved=null;try{saved=JSON.parse(store.get(LOCK)||'null')}catch{}
-  if(saved&&store.get(UNLOCKED)==='1')return unlock();
-  const first=!saved;
-  $('#lockTitle').textContent=first?'第一次使用：設定密碼':'請輸入密碼';
-  $('#lockHint').textContent=first?'至少 6 個字。這台裝置設定一次後，之後直接進入。':'';
-  $('#lockBtn').textContent=first?'設定密碼':'進入';
-  $('#pw2').hidden=!first;$('#pw2').required=first;
-  $('#lockForm').onsubmit=async e=>{
-    e.preventDefault();
-    const pw=$('#pw').value, err=t=>$('#lockErr').textContent=t;
-    if(first){
-      if(pw.length<6)return err('密碼至少 6 個字');
-      if(pw!==$('#pw2').value)return err('兩次輸入的密碼不一樣');
-      const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
-      if(!store.set(LOCK,JSON.stringify({salt,hash:await digest(pw,salt)})))return err('瀏覽器無法儲存密碼');
-    }else if(await digest(pw,saved.salt)!==saved.hash)return err('密碼不正確');
-    $('#lockForm').reset();err('');unlock();
-  };
-}
-
 $('#btnLink').onclick=connect;
 $('#btnCloud').onclick=cloudForm;
 $('#status').onclick=()=>{if(cloudOn()&&!viewer())cloudForm()};
 try{const s=store.get(KEY);if(s)db=check(JSON.parse(s))}catch{toast('暫存資料讀取失敗，請重新匯入')}
 render();
 catchUp();
-initLock();
+// 已連接雲端的裝置，打開就先抓最新資料
+syncCloud();
 if(!cloudOn())resume();
 // 手機分頁常常一直開著：隔 30 分鐘以上再回到網頁時，也更新一次
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!document.body.classList.contains('locked'))syncCloud();if(document.visibilityState==='visible'&&Date.now()-pricedAt>30*60000)updatePrices()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncCloud();if(document.visibilityState==='visible'&&Date.now()-pricedAt>30*60000)updatePrices()});
 // 每次開啟更新收盤價；配息公告每天第一次開啟時查一次
 if(db)updatePrices();
 if(db&&!String(store.get(QUERIED)||'').startsWith(today()))queryAnnouncements();
