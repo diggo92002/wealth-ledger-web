@@ -91,10 +91,10 @@ button.alt{font-weight:600}
 nav{padding:8px 20px}
 nav .wrap{gap:6px;flex-wrap:nowrap}
 nav #tabs{display:flex;gap:2px;margin-left:-10px;overflow-x:auto;scrollbar-width:none}
-nav #tabs button{flex:none;min-height:34px;padding:0 12px;font-size:13px;font-weight:600;background:transparent;border-color:transparent;color:var(--sub)}
+nav #tabs button{flex:none;min-height:40px;padding:0 14px;font-size:16px;font-weight:600;background:transparent;border-color:transparent;color:var(--sub)}
 nav #tabs button:hover{background:var(--soft);color:var(--main);filter:none}
-nav .file{min-height:30px;font-size:12px;padding:0 12px}
-#status{font-size:12px;white-space:nowrap}
+nav .file{min-height:34px;font-size:14px;padding:0 16px}
+#status{font-size:14px;white-space:nowrap}
 section{scroll-margin-top:52px}
 main{padding-bottom:40px}
 .card{border-radius:12px;padding:16px 18px;margin-top:12px;box-shadow:0 1px 3px rgba(23,35,29,.07)}
@@ -646,10 +646,10 @@ function accountCard(x,i){
   const stockPct=x.asset>0?x.mv/x.asset*100:0;
   return fold('acct'+i,dot(i)+esc(accTitle(i)),
     `<span class="nums">${stat2('個人資產',yuan(x.asset))}${stat2('賺賠',pl(x.gain))}${stat2('可用現金',yuan(x.cash))}</span>`,
-    `<div class="title"><button class="alt" data-account="${i}">編輯帳戶</button></div><div class="stats">${stat2('本金（投入）',yuan(x.principal))}${stat2('累計已領股利',yuan(x.div))}${stat2('股票市值',yuan(x.mv))}${stat2('可用現金（含股利）',yuan(x.cash))}${stat2('個人資產（市值＋可用現金）',yuan(x.asset))}${stat2('賺賠（個人資產－本金）',pl(x.gain))}</div>`+
+    `<div class="stats">${stat2('本金（投入）',yuan(x.principal))}${stat2('累計已領股利',yuan(x.div))}${stat2('股票市值',yuan(x.mv))}${stat2('可用現金（含股利）',yuan(x.cash))}${stat2('個人資產（市值＋可用現金）',yuan(x.asset))}${stat2('賺賠（個人資產－本金）',pl(x.gain))}</div>`+
     bar([[stockPct,COLORS[i]]])+note(`股票 ${stockPct.toFixed(0)}%・可用現金 ${(100-stockPct).toFixed(0)}%`)+
     `<h2>持股${pricing?'<span class="label">現價更新中…</span>':''}</h2>`+(priceError?`<div class="notice">${esc(priceError)}</div>`:'')+
-    (held.map(([c,n])=>{const p=priceOf(c), avg=avgPrice(a.id,c);return item(esc(c+' '+stockName(c)),`${fmt(n)} 股・買進均價 ${price(avg)}・未實現 ${pl(n*(p.v-avg))}`,`${yuan(n*p.v)}<button class="alt" data-price="${esc(c)}">現價 ${price(p.v)}（${p.est?'未更新':esc(String(p.date).slice(5))+(p.source?' 收盤':' 手動')}）</button>`)}).join('')||empty('尚無持股'))+
+    (held.map(([c,n])=>{const p=priceOf(c), avg=avgPrice(a.id,c);return item(esc(c+' '+stockName(c)),`${fmt(n)} 股・買進均價 ${price(avg)}・未實現 ${pl(n*(p.v-avg))}・占個人資金 ${pctText(n*p.v,x.mv+x.cash)}`,`${yuan(n*p.v)}<button class="alt" data-price="${esc(c)}">現價 ${price(p.v)}（${p.est?'未更新':esc(String(p.date).slice(5))+(p.source?' 收盤':' 手動')}）</button>`)}).join('')||empty('尚無持股'))+
     `<h2>買賣紀錄${addBtn('trades','新增買賣',a.id)}</h2>`+
     (trades.map(t=>item(`${tag(t.side==='sell'?'賣出':'買進')} ${esc(t.stockCode+' '+t.stockName)} ${ready(t)?'':tag('預備紀錄，未計入')}`,`${esc(t.date)||'日期未填'}・${num(t.shares)?fmt(t.shares)+' 股':'股數未填'}・${num(t.price)?'單價 '+price(t.price):'價格未填'}・手續費 ${fmt(num(t.fee))}${t.side==='sell'?'・交易稅約 '+fmt(taxOf(t)):''}`,(ready(t)?yuan(t.side==='sell'?tradeCost(t)-num(t.fee)-taxOf(t):-(tradeCost(t)+num(t.fee))):'—')+ops('trades',t.id))).join('')||empty())+
     `<h2>股利紀錄${addBtn('dividends','新增股利',a.id)}</h2>`+
@@ -683,18 +683,20 @@ function dividendSection(s){
   fold('holding','每戶持股配息',`<span class="label">${holdingRows.length} 檔持股</span>`,`<div class="title">${addBtn('dividendOverrides','新增配息')}</div>`+(holdingRows.join('')||empty('尚無持股'))+
     idle.map(o=>item(esc(o.stockCode+' '+stockName(o.stockCode))+' '+tag('手動'),`除息日 ${esc(o.exDate)||'待確認'}・每股 ${blank(o.perShare)?'待確認':price(o.perShare)+' 元'}・目前沒有持股`,ops('dividendOverrides',o.id))).join(''));
 }
+// 只列有帳戶領得到的配息（買進前就配掉的不顯示）
 function historyBlock(){
   const t=today(), from=ymd(+t.slice(0,4)-1,+t.slice(5,7),+t.slice(8));
   const codes=[...new Set(db.trades.filter(ready).map(x=>x.stockCode))];
+  let count=0;
   const body=codes.map(c=>{
-    const list=db.announcements.filter(a=>a.stockCode===c&&a.exDate>from).sort((a,b)=>b.exDate.localeCompare(a.exDate));
-    return `<h2>${esc(c+' '+stockName(c))}</h2>`+(list.map(a=>{
+    const rows=db.announcements.filter(a=>a.stockCode===c&&a.exDate>from).sort((a,b)=>b.exDate.localeCompare(a.exDate)).map(a=>{
       const got=db.accounts.slice(0,4).map((acc,i)=>heldBefore(acc.id,c,a.exDate)>0?accName(i):null).filter(Boolean);
-      return item(`除息 ${esc(a.exDate)}・每股 ${a.perShare==null?'待確認':price(a.perShare)+' 元'}`,`發放日 ${esc(a.payDate)||'待確認'}`,got.length?esc(got.join('、'))+' 領得到':'<span class="label">除息日前未持有</span>');
-    }).join('')||empty('尚未查到紀錄'));
+      return got.length?item(`除息 ${esc(a.exDate)}・每股 ${a.perShare==null?'待確認':price(a.perShare)+' 元'}`,`發放日 ${esc(a.payDate)||'待確認'}`,esc(got.join('、'))+' 領得到'):'';
+    }).filter(Boolean);
+    count+=rows.length;
+    return rows.length?`<h2>${esc(c+' '+stockName(c))}</h2>`+rows.join(''):'';
   }).join('');
-  const count=codes.reduce((n,c)=>n+db.announcements.filter(a=>a.stockCode===c&&a.exDate>from).length,0);
-  return fold('history','近一年配息紀錄',`<span class="label">${count} 筆</span>`,note('要在除息日之前買進，才領得到那一次。')+(body||empty('尚無持股')));
+  return count?fold('history','近一年配息紀錄',`<span class="label">${count} 筆</span>`,body):'';
 }
 function transferSection(){
   const parties=[...new Set(['貸款帳戶',...WHO,...db.transfers.flatMap(t=>[t.fromParty,t.toParty]).filter(p=>p&&!isLoan(p)&&!db.accounts.some(a=>a.name===p))])];
@@ -724,6 +726,9 @@ function render(){
   $('#btnLink').textContent=dir?'重新連接':'連接資料夾';
   // 已雲端同步的裝置不需要手動傳檔
   $('#btnImport').hidden=$('#btnExport').hidden=cloudOn();
+  // 同步正常時不需要按鈕；失敗（例如權杖到期）才出現。要停止同步可點狀態文字
+  $('#btnCloud').hidden=cloudOn()&&!cloudError;
+  $('#status').style.cursor=cloudOn()?'pointer':'';
   if(!db){$('#view').innerHTML='<div class="card empty">尚無資料。請按上方「雲端同步」，或「匯入 data.json」。</div>';return}
   const s=stats(), y=window.scrollY;
   const [overview,loanCards,cover]=home(s);
@@ -916,7 +921,7 @@ function monthBlock(){
   const pending=pendingDividends().length, [state,help,warn]=backupState();
   const cell=(label,value,sub,cls='box')=>`<div class="${cls}"><div class="label">${label}</div><div class="big">${value}</div>${note(sub)}</div>`;
   return block('本月重點',(linkError?`<div class="notice">${esc(linkError)}</div>`:'')+
-    `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・${fmt(num(db.loan.monthlyPayment))} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${cell('資料備份',state,esc(help),warn?'box own':'box')}</div>`);
+    `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・${fmt(num(db.loan.monthlyPayment))} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${warn?cell('資料備份',state,esc(help),'box own'):''}</div>`);
 }
 addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
 
@@ -936,7 +941,7 @@ const hiddenKey=()=>viewer()?HIDDEN:HIDDEN+'-0';
 const hiddenKeys=()=>{try{return new Set(JSON.parse(store.get(hiddenKey())||'[]'))}catch{return new Set()}};
 const viewer=()=>db?.accounts[1]&&store.get(VIEWER)==='1'?1:0;
 function applyView(){
-  $('#viewers').innerHTML=db&&db.accounts[1]?[0,1].map(i=>`<button class="file ${viewer()===i?'on':''}" data-viewer="${i}">${esc(accName(i))}</button>`).join('')+(viewer()?'':'<button class="file" data-pick="1">選擇顯示項目</button>'):'';
+  $('#viewers').innerHTML=db&&db.accounts[1]?[0,1].map(i=>`<button class="file ${viewer()===i?'on':''}" data-viewer="${i}">${esc(accName(i))}</button>`).join('')+'<button class="file" data-pick="1">選擇顯示項目</button>':'';
   // 第二個帳戶的檢視只看資料，不放同步與傳檔按鈕（切回第一個帳戶才有）
   document.querySelectorAll('nav .wrap>button.file').forEach(b=>b.style.display=viewer()?'none':'');
   if(db){
@@ -967,9 +972,15 @@ function pickItems(){
   f.innerHTML=`<h2 style="margin-top:0">${esc(accName(viewer()))} 要看哪些項目</h2>`+items.map(x=>{
     const head=x.group===group?'':`<h3>${esc(group=x.group)}</h3>`;
     return head+`<label class="chk"><input type="checkbox" name="${x.k}" ${hide.has(x.k)?'':'checked'}>${esc(x.label)}</label>`;
-  }).join('')+'<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
+  }).join('')+
+  // 戶名只在第一個帳戶的檢視可改
+  (viewer()?'':'<h3>戶名</h3>'+db.accounts.map((a,i)=>`<label>第 ${i+1} 個帳戶<input name="name-${i}" value="${esc(a.name)}" required autocomplete="off"></label>`).join(''))+
+  '<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
   $('#cancel').onclick=()=>$('#dlg').close();
   f.onsubmit=()=>{
+    let renamed=false;
+    db.accounts.forEach((a,i)=>{const v=f.elements['name-'+i]?.value.trim();if(v&&v!==a.name){a.name=v;renamed=true}});
+    if(renamed)save();
     store.set(hiddenKey(),JSON.stringify(items.filter(x=>!f.elements[x.k].checked).map(x=>x.k)));
     render();
   };
@@ -1048,7 +1059,6 @@ document.addEventListener('click',e=>{
   else if(d.pick)pickItems();
   else if(d.query)queryAnnouncements();
   else if(d.receive){const p=pendingDividends().find(p=>p.i===+d.receive&&p.stockCode===d.code&&p.exDate===d.ex);if(p)editRecord('dividends',undefined,{accountId:db.accounts[p.i].id,stockCode:p.stockCode,exDate:p.exDate,amount:p.amount})}
-  else if(d.account){const a=db.accounts[+d.account];openForm('編輯帳戶',FORMS.account,a,out=>{a.name=out.name})}
   else if(d.override)editRecord('dividendOverrides',undefined,{stockCode:d.override,exDate:d.ex||'',date:''});
   else if(d.add)editRecord(d.add,undefined,d.owner?{accountId:+d.owner}:undefined);
   else if(d.edit)editRecord(d.edit,+d.id);
@@ -1109,6 +1119,7 @@ function initLock(){
 
 $('#btnLink').onclick=connect;
 $('#btnCloud').onclick=cloudForm;
+$('#status').onclick=()=>{if(cloudOn()&&!viewer())cloudForm()};
 try{const s=store.get(KEY);if(s)db=check(JSON.parse(s))}catch{toast('暫存資料讀取失敗，請重新匯入')}
 render();
 catchUp();
