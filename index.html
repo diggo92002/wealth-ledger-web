@@ -225,6 +225,9 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
 main,#form{zoom:var(--zoom,1)}
 /* 手機不讓手指縮放畫面（字要放大用頂端列的字體按鈕） */
 html{touch-action:pan-x pan-y}
+.pick{display:flex;gap:8px}.pick input{flex:1;min-width:0}.pick select{flex:none;width:auto}
+#form>label:has(.pick){grid-column:1/-1}
+#form label[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -549,13 +552,15 @@ const LOAN_NAMES=['貸款帳戶','貸款撥款','抵利帳戶'];
 const isLoan=p=>LOAN_NAMES.includes(p);
 // 我的股利選「回貸款帳戶」的合計
 const divBack=()=>sum(db.dividends.filter(d=>d.toLoan&&d.accountId===db.accounts[0]?.id),d=>num(d.amount));
+const feeTransfers=()=>db.transfers.filter(x=>isLoan(x.fromParty)&&num(x.fee));
 function loanCash(){
   const t=today(), done=x=>x.date&&x.date<=t;
   const amount=num(db.loan.loanAmount);
   const out=sum(db.transfers.filter(x=>isLoan(x.fromParty)&&!isLoan(x.toParty)),x=>num(x.amount));
   const back=sum(db.transfers.filter(x=>isLoan(x.toParty)&&!isLoan(x.fromParty)),x=>num(x.amount));
   const own=db.fees.filter(f=>f.fundSource==='貸款帳戶支出');
-  const fees=sum(own.filter(done),f=>num(f.amount)), undated=own.filter(f=>!done(f));
+  // 每筆從貸款帳戶轉出的費用記在該筆轉帳上（fee），和轉帳金額分開扣
+  const fees=sum(own.filter(done),f=>num(f.amount))+sum(feeTransfers(),x=>num(x.fee)), undated=own.filter(f=>!done(f));
   const paid=repaid()+interestTotal();
   const fromDiv=divBack();
   return {amount,out,back,fees,paid,undated,fromDiv,bal:amount-out+back+fromDiv-fees-paid};
@@ -575,11 +580,16 @@ function home(s){
   const l=db.loan, lc=loanCash(), off=lc.bal, mv=sum(s,x=>x.mv), cash=sum(s,x=>x.cash), gain=sum(s,x=>x.gain);
   const neg=s.map((x,i)=>x.cash<0?accTitle(i):null).filter(Boolean);
   const amount=num(l.loanAmount);
-  const alloc=s.map((x,i)=>[accName(i),sum(db.transfers.filter(t=>isLoan(t.fromParty)&&isAcc(t.toParty,i)),t=>num(t.amount)),COLORS[i]]);
+  // 各戶分到的錢＝從貸款帳戶或其他戶轉入－轉給其他戶或轉回貸款帳戶；外部存入不算貸款資金
+  const inner=p=>isLoan(p)||s.some((x,i)=>isAcc(p,i));
+  const alloc=s.map((x,i)=>[accName(i),
+    sum(db.transfers.filter(t=>isAcc(t.toParty,i)&&inner(t.fromParty)),t=>num(t.amount))-
+    sum(db.transfers.filter(t=>isAcc(t.fromParty,i)&&inner(t.toParty)),t=>num(t.amount)),COLORS[i]]);
+  const extra=lc.fromDiv+sum(db.transfers.filter(t=>isLoan(t.toParty)&&!inner(t.fromParty)),t=>num(t.amount));
   if(lc.paid)alloc.push(['已繳還款',lc.paid,'#8a958d']);
   if(lc.fees)alloc.push(['貸款帳戶支出',lc.fees,'#b9c2bb']);
   alloc.push(['貸款帳戶餘額（抵利）',off,COLORS[4]]);
-  const rest=amount+lc.back-sum(alloc,a=>a[1]);
+  const rest=amount+extra-sum(alloc,a=>a[1]);
   const y=yearly(), avg=y.mine/12, pay=num(l.monthlyPayment);
   return [`<h2>總覽</h2>`+monthBlock()+
   (neg.length?`<div class="notice">可用現金為負數：${esc(neg.join('、'))}，請檢查轉帳或買進紀錄。</div>`:'')+
@@ -603,9 +613,9 @@ function home(s){
     note('自行存入請記一筆轉帳到「貸款帳戶」'),
     addBtn('transfers','新增轉帳'))+
   block('貸款資金分配',
-    bar(alloc.map(a=>[amount?a[1]/amount*100:0,a[2]]))+
+    bar(alloc.map(a=>[amount?Math.max(0,a[1])/(amount+extra)*100:0,a[2]]))+
     alloc.map(a=>line(`<span class="dot" style="background:${a[2]}"></span>${esc(a[0])}`,yuan(a[1]))).join('')+
-    (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(lc.back?note(`其中 ${fmt(lc.back)} 元是後來存入或轉回貸款帳戶的錢。`):'')),
+    (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(extra?note(`其中 ${fmt(extra)} 元是後來存入貸款帳戶的錢（含股利）。`):'')),
   block('股利還款覆蓋率',
     line('月平均股利（預估）',yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
     line('每月還款',yuan(pay))+bar([[100,COLORS[4]]])+
@@ -617,6 +627,7 @@ function spending(){
   const list=db.fees.filter(f=>f.fundSource!=='貸款帳戶支出');
   const total=f=>sum(list.filter(f),x=>num(x.amount)), all=total(()=>true);
   const auto=db.fees.filter(f=>f.fundSource==='貸款帳戶支出');
+  const moved=feeTransfers();
   const feeItem=f=>item(esc(f.name),[f.date||'日期未填',f.category!==f.name&&f.category,f.payer&&f.payer!=='帳戶扣款'&&partyName(f.payer)+'付',f.paymentMethod!=='帳戶扣款'&&f.paymentMethod,f.note].filter(Boolean).map(esc).join('・'),yuan(num(f.amount))+ops('fees',f.id));
   const base=Math.max(0,left()-Math.max(0,loanCash().bal)), interest=base*rate()/100, yearlyFee=sum(db.fees.filter(f=>String(f.note).includes('每年')),f=>num(f.amount));
   const payers=[...new Set(['我','老婆',...list.map(f=>f.payer).filter(Boolean)].map(partyName))].filter(p=>p!=='帳戶扣款'&&total(f=>f.payer&&partyName(f.payer)===p));
@@ -626,7 +637,7 @@ function spending(){
     cats.map(c=>{const v=total(f=>(f.category||'其他')===c);return line(esc(c),yuan(v))+bar([[all?v/all*100:0,COLORS[0]]])}).join('')+
     `<div class="label" style="margin-top:14px">每一筆支出</div>`+
     (byDate(list).map(feeItem).join('')||empty())+
-    (auto.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}</details>`:'')+
+    (auto.length+moved.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length+moved.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount))+sum(moved,t=>num(t.fee)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}${byDate(moved).map(t=>item('轉出費用',esc(t.date)+'・轉到 '+esc(partyName(t.toParty)),yuan(num(t.fee))+`<button class="alt" data-edit="transfers" data-id="${t.id}">編輯</button>`)).join('')}</details>`:'')+
     `<div class="box" style="margin-top:12px"><div class="label">年成本估算</div><div class="big">每年約 ${fmt(interest+yearlyFee)} 元</div><div class="label">利息 ${fmt(interest)}${yearlyFee?'＋固定支出 '+fmt(yearlyFee):''}</div></div>`,
     addBtn('fees','新增支出'));
 }
@@ -747,7 +758,7 @@ function transferSection(){
   return `<h2>轉帳紀錄${addBtn('transfers','新增轉帳紀錄')}</h2>`+
   `<div class="card">${note('僅供記帳，不會實際轉帳')}
   <h2>每戶累計轉入／轉出</h2>${rows.join('')}</div>`+
-  fold('transfers','每一筆轉帳',`<span class="label">${db.transfers.length} 筆，共 ${fmt(sum(db.transfers,t=>num(t.amount)))} 元</span>`,`${byDate(db.transfers).map(t=>item(esc(partyName(t.fromParty)+' → '+partyName(t.toParty)),esc(t.date)+(t.note?'・'+esc(t.note):''),yuan(num(t.amount))+ops('transfers',t.id))).join('')||empty()}`);
+  fold('transfers','每一筆轉帳',`<span class="label">${db.transfers.length} 筆，共 ${fmt(sum(db.transfers,t=>num(t.amount)))} 元</span>`,`${byDate(db.transfers).map(t=>item(esc(partyName(t.fromParty)+' → '+partyName(t.toParty)),esc(t.date)+(isLoan(t.fromParty)&&num(t.fee)?`・費用 ${fmt(num(t.fee))} 元`:'')+(t.note?'・'+esc(t.note):''),yuan(num(t.amount))+ops('transfers',t.id))).join('')||empty()}`);
 }
 function checkSection(s){
   return `<h2>每戶對帳</h2>${note('個人資產＝股票市值＋可用現金（含已領股利），和本金相減就是賺賠。和證券帳戶實際數字對不起來時，通常是漏記買賣、股利、轉帳，或現價沒更新。')}
@@ -1046,11 +1057,13 @@ function pickItems(){
 
 /* ---- 表單 ---- */
 const PARTIES=['貸款帳戶',...WHO];
+// 以前填過的轉出費用，最近用的排前面
+const usedFees=()=>[...new Set(byDate(feeTransfers()).map(t=>num(t.fee)))];
 const codes=()=>[...new Set([...Object.keys(NAMES),...db.trades.map(t=>t.stockCode)])];
 // 欄位：[名稱, 標籤, 型態, 選項, 是否必填]
 const FORMS={
   fees:[['date','日期','date'],['category','分類','select',CATS],['name','項目','text',null,1],['amount','金額','number',null,1],['payer','誰付的','list',WHO],['paymentMethod','付款方式','list',['帳戶扣款','現金','轉帳','信用卡']],['fundSource','錢從哪裡出','select',['自付費用','貸款帳戶支出']],['note','備註','text']],
-  transfers:[['date','日期','date',null,1],['fromParty','從哪裡','list',PARTIES,1],['toParty','轉到哪裡','list',PARTIES,1],['amount','金額','number',null,1],['note','備註','text']],
+  transfers:[['date','日期','date',null,1],['fromParty','從哪裡','list',PARTIES,1],['toParty','轉到哪裡','list',PARTIES,1],['amount','金額','number',null,1],['fee','轉出費用（另從貸款帳戶扣，可不填）','pick',usedFees],['note','備註','text']],
   trades:[['side','買賣','select',[['buy','買進'],['sell','賣出']]],['stockCode','股票代號','list',codes,1],['stockName','名稱（代號自動帶入）','text'],['shares','股數（可先不填）','number'],['price','價格（可先不填）','number'],['fee','手續費（可先不填）','number'],['date','日期（可先不填）','date']],
   dividends:[['date','日期','date',null,1],['stockCode','股票代號','list',codes,1],['amount','金額','number',null,1],['note','備註','text']],
   dividendOverrides:[['stockCode','股票代號','list',codes,1],['exDate','除息日','date'],['perShare','每股配息（未公告留空）','number']],
@@ -1081,14 +1094,22 @@ function openForm(title,fields,value,done){
     let el;
     if(type==='select')el=`<select name="${k}">${o.map(x=>{const [val,text]=Array.isArray(x)?x:[x,x];return `<option value="${esc(val)}" ${val===v?'selected':''}>${esc(text)}</option>`}).join('')}</select>`;
     else if(type==='list')el=`<input name="${k}" list="l-${k}" value="${esc(v)}" ${r} autocomplete="off"><datalist id="l-${k}">${o.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+    // 可自行輸入，也可從填過的數字挑
+    else if(type==='pick')el=`<span class="pick"><input name="${k}" type="number" value="${num(v)||''}" step="any" min="0" inputmode="decimal">${o.length?`<select data-fill="${k}" aria-label="選用填過的費用"><option value="">填過的</option>${o.map(x=>`<option value="${x}">${x.toLocaleString('en-US')} 元</option>`).join('')}</select>`:''}</span>`;
     else el=`<input name="${k}" type="${type}" value="${esc(v)}" ${r} ${type==='number'?'step="any" min="0" inputmode="decimal"':''}>`;
     return `<label>${label}${el}</label>`;
   }).join('')+'<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
   $('#cancel').onclick=()=>$('#dlg').close();
   if(f.stockName)f.stockCode.oninput=()=>{f.stockName.value=stockName(f.stockCode.value.trim())};
+  f.querySelectorAll('[data-fill]').forEach(x=>x.onchange=()=>{if(x.value)f.elements[x.dataset.fill].value=x.value;x.value=''});
+  // 只有從貸款帳戶轉出才有這項費用
+  if(f.elements.fromParty&&f.elements.fee){
+    const show=()=>{f.elements.fee.closest('label').hidden=!isLoan(f.elements.fromParty.value.trim())};
+    f.elements.fromParty.oninput=f.elements.fromParty.onchange=show;show();
+  }
   f.onsubmit=()=>{
     const out={};
-    fields.forEach(([k,,type])=>{const v=f.elements[k].value.trim();out[k]=type==='number'&&v!==''?Number(v):PARTY_KEYS.includes(k)?partyValue(v,value[k]):v});
+    fields.forEach(([k,,type])=>{const v=f.elements[k].value.trim();out[k]=(type==='number'||type==='pick')&&v!==''?Number(v):PARTY_KEYS.includes(k)?partyValue(v,value[k]):v});
     const before=snap();done(out);save();report('已儲存',before);
   };
   $('#dlg').showModal();
@@ -1101,6 +1122,7 @@ function editRecord(list,id,preset){
   openForm((old?'編輯':'新增'),fields,value,out=>{
     // 數字欄位留空時，既有格式以 0 表示
     ['amount','shares','price','fee'].forEach(k=>{if(k in out&&out[k]==='')out[k]=0});
+    if(list==='transfers'&&!isLoan(out.fromParty))out.fee=0;
     if(old){Object.assign(old,out);delete old.auto}
     else db[list].push({id:newId(),...(preset?.accountId?{accountId:preset.accountId}:{}),...(list==='dividends'&&preset?.exDate?{exDate:preset.exDate}:{}),...out});
   });
