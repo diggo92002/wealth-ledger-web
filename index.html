@@ -127,7 +127,7 @@ small{font-size:11px;margin-left:2px}
 dialog{border-radius:14px;padding:16px;width:min(400px,94vw)}
 label{font-size:12px;margin-bottom:6px}
 input,select{height:36px;font-size:14px}
-#form{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+#form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px}
 #form>h2,#form>p,#form>.actions{grid-column:1/-1}
 #form>label{min-width:0}
 @media(max-width:900px){nav .wrap{flex-wrap:wrap}nav #tabs{flex:1 1 100%}}
@@ -225,7 +225,17 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
 main,#form{zoom:var(--zoom,1)}
 /* 手機不讓手指縮放畫面（字要放大用頂端列的字體按鈕） */
 html{touch-action:pan-x pan-y}
-.pick{display:flex;gap:8px}.pick input{flex:1;min-width:0}.pick select{flex:none;width:auto}
+/* iPhone 的日期欄預設有自己的最小寬度，會壓到隔壁欄位 */
+@supports (-webkit-touch-callout:none){
+  input[type=date]{-webkit-appearance:none;appearance:none;display:flex;align-items:center;min-width:0;max-width:100%;text-align:left}
+  input[type=date]::-webkit-date-and-time-value{margin:0;text-align:left}
+}
+.pick{display:block;position:relative}.pick:has(.drop) input{padding-right:48px}
+#form .pick .drop{position:absolute;top:0;right:0;bottom:0;width:44px;height:auto;min-height:0;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:none;border:0;color:var(--sub);-webkit-tap-highlight-color:transparent}
+.pick .menu{position:absolute;z-index:2;top:calc(100% + 4px);right:0;min-width:140px;max-height:168px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.14)}
+.pick .menu[hidden]{display:none}
+#form .pick .menu button{display:block;width:100%;height:42px;min-height:0;margin:0;padding:0 14px;text-align:right;background:none;border:0;border-radius:0;color:var(--text);font-weight:400}
+#form .pick .menu button+button{border-top:1px solid var(--line)}
 #form>label:has(.pick){grid-column:1/-1}
 #form label[hidden]{display:none}
 </style>
@@ -1095,13 +1105,22 @@ function openForm(title,fields,value,done){
     if(type==='select')el=`<select name="${k}">${o.map(x=>{const [val,text]=Array.isArray(x)?x:[x,x];return `<option value="${esc(val)}" ${val===v?'selected':''}>${esc(text)}</option>`}).join('')}</select>`;
     else if(type==='list')el=`<input name="${k}" list="l-${k}" value="${esc(v)}" ${r} autocomplete="off"><datalist id="l-${k}">${o.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
     // 可自行輸入，也可從填過的數字挑
-    else if(type==='pick')el=`<span class="pick"><input name="${k}" type="number" value="${num(v)||''}" step="any" min="0" inputmode="decimal">${o.length?`<select data-fill="${k}" aria-label="選用填過的費用"><option value="">填過的</option>${o.map(x=>`<option value="${x}">${x.toLocaleString('en-US')} 元</option>`).join('')}</select>`:''}</span>`;
+    else if(type==='pick')el=`<span class="pick"><input name="${k}" type="number" value="${num(v)||''}" step="any" min="0" inputmode="decimal">${o.length?`<button type="button" class="drop" aria-label="選擇以前的費用" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><span class="menu" hidden>${o.map(x=>`<button type="button" data-used="${x}">${x.toLocaleString('en-US')} 元</button>`).join('')}</span>`:''}</span>`;
     else el=`<input name="${k}" type="${type}" value="${esc(v)}" ${r} ${type==='number'?'step="any" min="0" inputmode="decimal"':''}>`;
     return `<label>${label}${el}</label>`;
   }).join('')+'<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
   $('#cancel').onclick=()=>$('#dlg').close();
   if(f.stockName)f.stockCode.oninput=()=>{f.stockName.value=stockName(f.stockCode.value.trim())};
-  f.querySelectorAll('[data-fill]').forEach(x=>x.onchange=()=>{if(x.value)f.elements[x.dataset.fill].value=x.value;x.value=''});
+  // 輸入欄右邊的箭頭：點了才跳出以前填過的數字，選完或點別處就收起
+  f.onclick=e=>{
+    const hit=e.target.closest('.drop'), used=e.target.closest('[data-used]');
+    if(hit||used)e.preventDefault();
+    if(used)used.closest('.pick').querySelector('input').value=used.dataset.used;
+    f.querySelectorAll('.pick .menu').forEach(m=>{
+      m.hidden=!(hit&&hit.parentNode===m.parentNode&&m.hidden);
+      m.parentNode.querySelector('.drop').setAttribute('aria-expanded',String(!m.hidden));
+    });
+  };
   // 只有從貸款帳戶轉出才有這項費用
   if(f.elements.fromParty&&f.elements.fee){
     const show=()=>{f.elements.fee.closest('label').hidden=!isLoan(f.elements.fromParty.value.trim())};
