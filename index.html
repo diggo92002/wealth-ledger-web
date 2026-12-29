@@ -518,6 +518,21 @@ function yearly(){
 }
 
 // 用目前持股套近一年每次配息推估一年股利，不管除息當時有沒有持有
+// 下個月（依除息日）各檔可領股利：有公告用公告；日期或金額還沒公布就用推估
+function nextMonthDividends(i){
+  const [y,m]=today().split('-').map(Number), month=ymd(y,m+1,1).slice(0,7), known=events(), id=db.accounts[i].id;
+  const codes=[...new Set(db.trades.filter(t=>t.accountId===id).map(t=>t.stockCode).filter(Boolean))].sort(), rows=[];
+  codes.forEach(c=>{
+    const mine=known.filter(e=>e.stockCode===c&&e.exDate>today()), inMonth=mine.filter(e=>e.exDate.startsWith(month));
+    // 下個月以前已公告的也算進間隔，才能往後推
+    const past=[...pastDividends(c,known),...mine.filter(e=>e.exDate<month).map(e=>({d:e.exDate,v:e.perShare??null}))];
+    const paid=past.filter(x=>x.v!=null).pop();
+    if(inMonth.length)inMonth.forEach(e=>rows.push({c,d:e.exDate,v:e.perShare??paid?.v??null,sure:e.perShare!=null,dated:true}));
+    // 已公告的是更後面的月份，表示下個月沒有
+    else if(!mine.some(e=>e.exDate>month)){const g=guessNext(past,month);if(g&&g.d.startsWith(month))rows.push({c,d:g.d,v:g.v,sure:false,dated:false})}
+  });
+  return {month,rows:rows.map(x=>({...x,n:Math.max(0,heldBefore(id,x.c,x.d))})).filter(x=>x.n>0).sort((a,b)=>a.d.localeCompare(b.d))};
+}
 function yearlyByHolding(i){
   const t=today(), from=ymd(+t.slice(0,4)-1,+t.slice(5,7),+t.slice(8)), known=events();
   return sum(Object.entries(holdings(db.accounts[i].id)).filter(([,n])=>n>0),([c,n])=>n*sum(pastDividends(c,known).filter(x=>x.d>from),x=>num(x.v)));
@@ -679,7 +694,7 @@ function home(s){
   if(lc.fees)alloc.push(['貸款帳戶支出',lc.fees,'#b9c2bb']);
   alloc.push(['貸款帳戶餘額（抵利）',off,COLORS[4]]);
   const rest=amount+extra-sum(alloc,a=>a[1]);
-  const avg=yearlyByHolding(0)/12, due=nextDebit(), pay=paymentGuess(due,{month:true}).total, noCash=paymentGuess(due,{month:true,empty:true}).total, first=firstDays(due);
+  const avg=yearlyByHolding(0)/12, due=nextDebit(), pay=paymentGuess(due,{month:true}).total, noCash=paymentGuess(due,{month:true,empty:true}).total, first=firstDays(due), coming=nextMonthDividends(0), comingSum=sum(coming.rows,x=>x.n*num(x.v)), comingSure=coming.rows.length>0&&coming.rows.every(x=>x.sure);
   return [`<h2>總覽</h2>`+monthBlock()+
   (neg.length?`<div class="notice">可用現金為負數：${esc(neg.join('、'))}，請檢查轉帳或買進紀錄。</div>`:'')+
   (off<0?`<div class="notice">貸款帳戶餘額算出來是負數，請檢查撥款、轉帳或還款紀錄。</div>`:'')+
@@ -708,10 +723,11 @@ function home(s){
     (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(extra?note(`其中 ${fmt(extra)} 元是後來存入貸款帳戶的錢（含股利）。`):'')),
   block('股利還款覆蓋率',
     line(`月平均股利 ${mark(false)}`,yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
+    line(`下個月股利（${+coming.month.slice(5)} 月） ${coming.rows.length?mark(comingSure):''}${coming.rows.map(x=>`<div class="label">${esc(x.c)}・除息 ${esc(x.d.slice(5))}（${x.dated?'實際':'推估'}）・${x.v==null?'金額待確認':`${fmt(x.n*x.v)} 元（${x.sure?'實際':'推估'}）`}</div>`).join('')||'<div class="label">下個月沒有持股除息</div>'}`,yuan(comingSum))+bar([[pay?comingSum/pay*100:0,COLORS[0]]])+
     line(`每月還款 ${tag('預計')}<div class="label">利率 ${rateAt(due)}%，下次可能調整 ${nextAdjust()}</div><div class="label">帳戶沒有存款時：${fmt(noCash)} 元</div>${first?`<div class="label">首期 ${esc(due.slice(5))} 只計 ${first} 天利息：${fmt(paymentGuess(due).total)} 元</div>`:''}`,yuan(pay))+
     (payStale(due)?'<div class="notice">利率已調整，請在利率調整紀錄填寫新的每月還款。</div>':'')+bar([[100,COLORS[4]]])+
     `<div class="stats">${stat2('覆蓋率',avg?pctText(avg,pay):'—')}${stat2('每月差額',avg?yuan(avg-pay):'—')}</div>`+
-    note(`股利用目前持股 × 近一年每次配息 ÷ 12 推估，僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款已扣掉存款省下的利息，存款減少時每月扣款會增加，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
+    note(`月平均股利用目前持股 × 近一年每次配息 ÷ 12 推估；下個月股利依除息日月份計算，已公告用公告金額，未公告依上次配息推估，實際入帳通常更晚。覆蓋率與每月差額用月平均股利計算。僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款已扣掉存款省下的利息，存款減少時每月扣款會增加，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
 }
 function spending(){
   // 從貸款帳戶固定扣款的項目不列在這裡（紀錄保留，仍會從貸款帳戶餘額扣除）
