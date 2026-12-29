@@ -240,7 +240,7 @@ html{touch-action:pan-x pan-y}
 #form label[hidden]{display:none}
 .divs th,.divs td{white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:3px;padding-right:3px}.divs th{white-space:normal;word-break:keep-all}.scroll{overflow-x:auto}
 .simrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}.simrow label{font-size:13px;color:var(--sub)}
-.low{color:var(--bad);font-weight:bold}
+.low{color:var(--bad);font-weight:bold}.high{color:var(--main);font-weight:bold}
 .who{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.who button{background:var(--card);border:1px solid var(--line);color:var(--main);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:normal}.who button.on{background:var(--main);border-color:var(--main);color:#fff;font-weight:bold}
 .simclose{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-top:6px}
 .mark{display:inline-block;font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:6px;background:#fdf0dc;color:#a35f00;vertical-align:middle}.mark.sure{background:var(--soft);color:var(--main)}
@@ -997,9 +997,9 @@ function yieldNow(all){
 function yieldForm(){
   const f=$('#form'), v=yieldMin();
   f.innerHTML='<h2 style="margin-top:0">殖利率提醒</h2>'+YLIST.map(([k,t])=>
-    `<label>${t}：單次低於（%）顯示紅字<input name="${k}" type="number" step="any" min="0" inputmode="decimal" placeholder="不提醒" value="${num(v[k])||''}"></label>`+
-    `<label>${t}：現價殖利率達（%）提醒加碼<input name="${k}b" type="number" step="any" min="0" inputmode="decimal" placeholder="不提醒" value="${num(v[k+'b'])||''}"></label>`).join('')+
-    '<p class="label" style="grid-column:1/-1">加碼提醒用最近一次每股股利÷現價（單次，不是年化）。股價下跌也會讓殖利率變高，達到門檻不代表適合買進。留空就不提醒，設定只存在這台裝置。</p>'+
+    `<label>${t}：單次低於（%）<input name="${k}" type="number" step="any" min="0" inputmode="decimal" placeholder="不提醒" value="${num(v[k])||''}"></label>`+
+    `<label>${t}：單次達到（%）<input name="${k}b" type="number" step="any" min="0" inputmode="decimal" placeholder="不提醒" value="${num(v[k+'b'])||''}"></label>`).join('')+
+    '<p class="label" style="grid-column:1/-1">低於設定值顯示紅字；達到設定值顯示綠字，依現價達到時提醒加碼。留空就不提醒，設定只存在這台裝置。</p>'+
     '<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
   $('#cancel').onclick=()=>$('#dlg').close();
   f.onsubmit=()=>{store.set(YMIN,JSON.stringify(Object.fromEntries(YLIST.flatMap(([k])=>[k,k+'b']).map(k=>[k,num(f.elements[k].value)]))));render()};
@@ -1015,7 +1015,7 @@ function historyBlock(){
   const hits=buyRule?codes.map(c=>[c,yieldNow(pastDividends(c,known).map(x=>({...x,c})))]).filter(x=>x[1]?.hit):[];
   return `<h2>近一年歷史股利・${esc(accName(person()))}<button class="alt" data-ymin="1">${rule||buyRule?'修改':'設定'}殖利率提醒</button></h2>`+
     (rule?note(`<span class="low">紅字</span>＝單次低於：${rule}`):'')+
-    (buyRule?`<div class="box" style="margin:8px 0"><div class="label">加碼提醒（現價單次殖利率達 ${buyRule}）</div><div>${hits.length?hits.map(([c,x])=>`<b>${esc(c)}</b> ${x.y.toFixed(2)}%`).join('、'):'目前沒有達到門檻的股票'}</div></div>`:'')+
+    (buyRule?note(`<span class="high">綠字</span>＝單次達到：${buyRule}`)+`<div class="box" style="margin:8px 0"><div class="label">可留意加碼（依現價）</div><div>${hits.length?hits.map(([c,x])=>`<b>${esc(c)}</b> ${x.y.toFixed(2)}%`).join('、'):'目前沒有'}</div></div>`:'')+
     note('殖利率＝每股股利÷除息前收盤價；年化＝單次×一年配息次數，為估算值')+(codes.length?'':`<div class="card">${empty(esc(accName(person()))+' 尚未填過股票')}</div>`)+
     (exError?`<div class="notice">${esc(exError)}</div>`:'')+
     codes.map(c=>{
@@ -1025,10 +1025,10 @@ function historyBlock(){
       if(!rows.length)return wrap(empty(querying||exLoading?'查詢中…':'近一年查無配息紀錄'));
       const total=sum(rows,x=>num(x.v)), now=priceOf(c).v, full=rows.every(x=>x.v!=null);
       const cur=yieldNow(all.map(x=>({...x,c})));
-      const curText=cur?line(`現價單次殖利率${cur.hit?' <span class="mark sure">達加碼門檻</span>':''}<div class="label">${price(cur.v)} ÷ 現價 ${price(cur.p.v)}（${esc(String(cur.p.date||'').slice(5))}）${cur.drop==null?'':`・股價比上次除息前${cur.drop<0?'跌':'漲'} ${Math.abs(cur.drop).toFixed(1)}%`}</div>${cur.hit&&cur.drop<=-10?'<div class="low">殖利率變高是因為股價下跌，加碼前先確認原因</div>':''}`,`<b>${cur.y.toFixed(2)}%</b>`):'';
+      const curText=cur?line(`依現價單次${cur.hit?' <span class="mark sure">可留意加碼</span>':''}<div class="label">股利 ${price(cur.v)} ÷ 現價 ${price(cur.p.v)}（${esc(String(cur.p.date||'').slice(5))}）</div>${cur.drop==null?'':`<div class="label">股價較上次除息前${cur.drop<0?'跌':'漲'} ${Math.abs(cur.drop).toFixed(1)}%${cur.hit&&cur.drop<=-10?'，<span class="low">跌幅較大，請先確認原因</span>':''}</div>`}`,`<b${cur.hit?' class="high"':''}>${cur.y.toFixed(2)}%</b>`):'';
       return wrap(curText+`<div class="scroll"><table class="cmp divs"><thead><tr><th>除息日</th><th>每股<wbr>股利</th><th>當時<wbr>股價</th><th>單次</th><th>年化</th></tr></thead><tbody>${
         rows.map(x=>{const y=x.v!=null&&x.p?x.v/x.p*100:null, n=timesPerYear(dates,x.d);
-          return `<tr><td>${esc(x.d)}</td><td>${x.v==null?'待確認':price(x.v)}</td><td>${x.p?price(x.p):'—'}</td><td${y!=null&&lowYield(y,n)?' class="low"':''}>${y==null?'—':y.toFixed(2)+'%'}</td><td>${y==null||!n?'—':`<b>${(y*n).toFixed(1)}%</b>`}</td></tr>`}).join('')
+          return `<tr><td>${esc(x.d)}</td><td>${x.v==null?'待確認':price(x.v)}</td><td>${x.p?price(x.p):'—'}</td><td${y==null?'':lowYield(y,n)?' class="low"':buyMin(n)>0&&+y.toFixed(2)>=buyMin(n)?' class="high"':''}>${y==null?'—':y.toFixed(2)+'%'}</td><td>${y==null||!n?'—':`<b>${(y*n).toFixed(1)}%</b>`}</td></tr>`}).join('')
         }</tbody></table></div>`+
         note(`近一年共 ${rows.length} 次，合計 ${price(total)} 元${full?'':'（有金額待確認）'}${now&&total?`・占現價 ${price(now)} 元的 ${(total/now*100).toFixed(1)}%`:''}`));
     }).join('');
