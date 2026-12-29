@@ -582,6 +582,11 @@ function syncPayments(){
 }
 // 開啟或匯入時補記，有新增才存檔
 function catchUp(){if(db&&syncPayments())save(true)}
+// 一年會從貸款帳戶扣多少：一般整月還款 × 12 ＋ 備註寫「每年」的貸款帳戶支出
+function yearlyDebit(){
+  const pay=paymentGuess(nextDebit(),{month:true}).total*12, fee=sum(db.fees.filter(f=>f.fundSource==='貸款帳戶支出'&&String(f.note).includes('每年')),f=>num(f.amount));
+  return `<div class="box" style="margin:12px 0"><div class="label">一年扣款估算</div><div class="big">每年約 ${fmt(pay+fee)} 元</div><div class="label">還款 ${fmt(pay)}${fee?'＋固定支出 '+fmt(fee):''}</div></div>`;
+}
 function paymentBlock(){
   const rows=[...db.loanPayments].sort((a,b)=>String(b.due).localeCompare(String(a.due)));
   const due=nextDebit(), g=paymentGuess(due), recorded=rows.some(p=>String(p.due).slice(0,7)===due.slice(0,7));
@@ -714,6 +719,7 @@ function home(s){
     `<div class="stats">${stat2('帳戶餘額',yuan(off))}${stat2('需計息的貸款',yuan(Math.max(0,left()-Math.max(0,off))))}${stat2('每月約省利息',yuan(saving()))}</div>`+
     offsetTable()+
     (lc.undated.length?note(`另有 ${lc.undated.length} 筆貸款帳戶支出（${fmt(sum(lc.undated,f=>num(f.amount)))} 元）沒填日期或還沒到，先不扣。`):'')+
+    yearlyDebit()+
     note(`還款含本金與利息，依年利率 ${rateAt(nextDebit())}% 估算；一年以每月金額 × 12 計。`)+
     note('存錢進這個帳戶後，請按「新增轉帳」，「轉到哪裡」選「貸款帳戶」，餘額與利息才會更新。'),
     addBtn('transfers','新增轉帳'))+
@@ -736,7 +742,6 @@ function spending(){
   const auto=db.fees.filter(f=>f.fundSource==='貸款帳戶支出');
   const moved=feeTransfers();
   const feeItem=f=>item(esc(f.name),[f.date||'日期未填',f.category!==f.name&&f.category,f.payer&&f.payer!=='帳戶扣款'&&partyName(f.payer)+'付',f.paymentMethod!=='帳戶扣款'&&f.paymentMethod,f.note].filter(Boolean).map(esc).join('・'),yuan(num(f.amount))+ops('fees',f.id));
-  const base=Math.max(0,left()-Math.max(0,loanCash().bal)), interest=base*rate()/100, yearlyFee=sum(db.fees.filter(f=>String(f.note).includes('每年')),f=>num(f.amount));
   const payers=[...new Set(['我','老婆',...list.map(f=>f.payer).filter(Boolean)].map(partyName))].filter(p=>p!=='帳戶扣款'&&total(f=>f.payer&&partyName(f.payer)===p));
   const cats=[...new Set([...CATS,...list.map(f=>f.category||'其他')])].filter(c=>total(f=>(f.category||'其他')===c));
   return block(`支出總計 <span class="big" style="color:var(--main);margin-left:8px">${yuan(all)}</span>`,
@@ -744,8 +749,7 @@ function spending(){
     cats.map(c=>{const v=total(f=>(f.category||'其他')===c);return line(esc(c),yuan(v))+bar([[all?v/all*100:0,COLORS[0]]])}).join('')+
     `<div class="label" style="margin-top:14px">每一筆支出</div>`+
     (byDate(list).map(feeItem).join('')||empty())+
-    (auto.length+moved.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length+moved.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount))+sum(moved,t=>num(t.fee)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}${byDate(moved).map(t=>item('轉出費用',esc(t.date)+'・轉到 '+esc(partyName(t.toParty)),yuan(num(t.fee))+`<button class="alt" data-edit="transfers" data-id="${t.id}">編輯</button>`)).join('')}</details>`:'')+
-    `<div class="box" style="margin-top:12px"><div class="label">年成本估算</div><div class="big">每年約 ${fmt(interest+yearlyFee)} 元</div><div class="label">利息 ${fmt(interest)}${yearlyFee?'＋固定支出 '+fmt(yearlyFee):''}</div></div>`,
+    (auto.length+moved.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length+moved.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount))+sum(moved,t=>num(t.fee)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}${byDate(moved).map(t=>item('轉出費用',esc(t.date)+'・轉到 '+esc(partyName(t.toParty)),yuan(num(t.fee))+`<button class="alt" data-edit="transfers" data-id="${t.id}">編輯</button>`)).join('')}</details>`:''),
     addBtn('fees','新增支出'));
 }
 function loanSection(){
