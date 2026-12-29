@@ -356,10 +356,12 @@ function stat(i){
   // 回貸款帳戶的股利已離開股票帳戶，但仍算賺到的
   const returned=i===0?divBack():0;
   const cash=tin-tout-buy+sell+div-returned, principal=tin-tout;
+  // 待轉出：設了股票動用上限時，投入本金超過上限的部分；轉帳出去後自動減少，股利與賺賠不影響
+  const waiting=num(a.budget)?Math.max(0,Math.min(cash,principal-num(a.budget))):0;
   // 現在全部賣掉要付的手續費與交易稅，賺賠先扣掉
   const exit=sum(Object.entries(h),([c,n])=>exitCost(c,n));
   const fees=sum(tr,t=>num(t.fee)), tax=sum(tr,taxOf), draft=db.trades.filter(t=>t.accountId===a.id&&!ready(t)).length;
-  return {tin,tout,principal,div,mv,est,cash,asset:mv+cash,gain:mv+cash+returned-principal-exit,exit,returned,h,buy,sell,fees,tax,draft};
+  return {tin,tout,principal,div,mv,est,cash,asset:mv+cash,gain:mv+cash+returned-principal-exit,exit,waiting,returned,h,buy,sell,fees,tax,draft};
 }
 const stats=()=>db.accounts.slice(0,4).map((_,i)=>stat(i));
 
@@ -660,7 +662,7 @@ function home(s){
   </div>`+
   block('可用現金',
     note('記一筆買進就扣掉成交金額和手續費；賣出加回（扣手續費與交易稅：ETF 0.1%、股票 0.3% 估算）；股利和轉帳也自動加減。')+
-    s.map((x,i)=>buyRow(dot(i)+esc(accName(i)),`投入與轉入 ${fmt(x.tin)}－轉出 ${fmt(x.tout)}－買進 ${fmt(x.buy)}＋賣出 ${fmt(x.sell)}＋已領股利 ${fmt(x.div)}${x.returned?`－回貸款帳戶 ${fmt(x.returned)}`:''}${x.draft?`（另有 ${x.draft} 筆預備紀錄未填，未計入）`:''}`,`<span class="big">${yuan(x.cash)}</span>`)).join('')+
+    s.map((x,i)=>buyRow(dot(i)+esc(accName(i)),`投入與轉入 ${fmt(x.tin)}－轉出 ${fmt(x.tout)}－買進 ${fmt(x.buy)}＋賣出 ${fmt(x.sell)}＋已領股利 ${fmt(x.div)}${x.returned?`－回貸款帳戶 ${fmt(x.returned)}`:''}${x.draft?`（另有 ${x.draft} 筆預備紀錄未填，未計入）`:''}${x.waiting?`・其中待轉出 ${fmt(x.waiting)}`:''}`,`<span class="big">${yuan(x.cash)}</span>`)).join('')+
     line('<b>可用現金合計</b>',`<span class="big">${yuan(cash)}</span>`))+
   ``,
   spending()+
@@ -735,16 +737,19 @@ function budgetBlock(a,x,held){
   const used=sum(held,([c,n])=>heldCost(a.id,c,n)), rest=cap-used;
   return line('股票動用上限',yuan(cap))+line(`已動用（買進成本含手續費）<span class="label">${pctText(used,cap)}</span>`,yuan(used))+
     line('<b>還可動用</b>',`<b>${yuan(rest)}</b>`)+bar([[Math.min(100,Math.max(0,used/cap*100)),rest<0?'var(--bad)':COLORS[0]]])+
-    (rest<0?`<div class="notice">已超過股票動用上限 ${fmt(-rest)} 元</div>`:rest>x.cash?note(`可用現金只有 ${fmt(x.cash)} 元，低於還可動用的金額`):'');
+    (rest<0?`<div class="notice">已超過股票動用上限 ${fmt(-rest)} 元</div>`:rest>x.cash-x.waiting?note(`可用現金只有 ${fmt(x.cash-x.waiting)} 元，低於還可動用的金額`):'');
 }
 function accountCard(x,i){
   const a=db.accounts[i];
   const held=Object.entries(x.h).filter(([,n])=>n);
   const trades=byDate(db.trades.filter(t=>t.accountId===a.id)), divs=byDate(db.dividends.filter(d=>d.accountId===a.id));
-  const stockPct=x.asset>0?x.mv/x.asset*100:0;
+  // 待轉出的錢不算在這一戶的個人資產、本金與可用現金
+  const w=x.waiting, asset=x.asset-w, cash=x.cash-w;
+  const stockPct=asset>0?x.mv/asset*100:0;
   return fold('acct'+i,dot(i)+esc(accTitle(i)),
-    `<span class="nums">${stat2('個人資產',yuan(x.asset))}${stat2('賺賠',pl(x.gain))}${stat2('可用現金',yuan(x.cash))}</span>`,
-    `<div class="stats">${stat2('本金（投入）',yuan(x.principal))}${stat2('累計已領股利',yuan(x.div))}${stat2('股票市值',yuan(x.mv))}${stat2('可用現金（含股利）',yuan(x.cash))}${stat2('個人資產（市值＋可用現金）',yuan(x.asset))}${stat2('賺賠（已扣預估賣出成本）',pl(x.gain))}</div>`+
+    `<span class="nums">${stat2('個人資產',yuan(asset))}${stat2('賺賠',pl(x.gain))}${stat2('可用現金',yuan(cash))}</span>`,
+    `<div class="stats">${stat2(w?'本金（不含待轉出）':'本金（投入）',yuan(x.principal-w))}${stat2('累計已領股利',yuan(x.div))}${stat2('股票市值',yuan(x.mv))}${stat2('可用現金（含股利）',yuan(cash))}${stat2('個人資產（市值＋可用現金）',yuan(asset))}${stat2('賺賠（已扣預估賣出成本）',pl(x.gain))}</div>`+
+    (w?`<div class="box" style="margin:12px 0"><div class="label">待轉出</div><div class="big">${yuan(w)}</div><div class="label">超過股票動用上限的本金，不計入上方；記一筆轉帳後會自動減少</div></div>`:'')+
     bar([[stockPct,COLORS[i]]])+note(`股票 ${stockPct.toFixed(0)}%・可用現金 ${(100-stockPct).toFixed(0)}%`)+
     `<h2>持股${pricing?'<span class="label">現價更新中…</span>':''}<button class="alt" data-budget="${a.id}">${num(a.budget)?'修改':'設定'}動用上限</button></h2>`+(priceError?`<div class="notice">${esc(priceError)}</div>`:'')+
     budgetBlock(a,x,held)+
@@ -784,7 +789,7 @@ function limitNote(a,code,value,total){
   const pct=num(a.limits?.[code]);
   if(!pct)return '';
   const room=Math.round(total*pct/100-value);
-  return `・上限 ${pct}%・`+(room>=0?`<span style="display:inline-block">還可買 ${fmt(room)} 元${canBuy(code,room)}</span>`:`<span style="color:var(--bad);font-weight:bold">超過上限 ${fmt(-room)} 元</span>`);
+  return `・上限 ${pct}%・`+(room>=0?`<span style="white-space:nowrap">還可買 ${fmt(room)} 元${canBuy(code,room)}</span>`:`<span style="color:var(--bad);font-weight:bold">超過上限 ${fmt(-room)} 元</span>`);
 }
 function accountSection(s){
   return `<h2><span>股票帳戶<small>點選帳戶展開明細</small></span></h2>${s.map(accountCard).join('')}`;
@@ -863,7 +868,7 @@ function transferSection(){
 function checkSection(s){
   return `<h2>每戶對帳</h2>${note('個人資產＝股票市值＋可用現金（含已領股利），減去本金和預估賣出成本就是賺賠。和證券帳戶實際數字對不起來時，通常是漏記買賣、股利、轉帳，或現價沒更新。')}
   <div class="two">${s.map((x,i)=>block(dot(i)+esc(accName(i)),
-    line('股票市值',yuan(x.mv))+line('＋可用現金（自動計算）',yuan(x.cash))+line('<b>＝個人資產總計</b>',`<b>${yuan(x.asset)}</b>`)+line('本金（投入＋轉入－轉出）',yuan(x.principal))+(x.exit?line('預估賣出成本（手續費＋交易稅）',yuan(x.exit)):'')+line('<b>賺賠（個人資產－本金－預估賣出成本）</b>',pl(x.gain))+
+    line('股票市值',yuan(x.mv))+line('＋可用現金（自動計算）',yuan(x.cash))+(x.waiting?line('<span class="label">其中待轉出</span>',`<span class="label">${yuan(x.waiting)}</span>`):'')+line('<b>＝個人資產總計</b>',`<b>${yuan(x.asset)}</b>`)+line('本金（投入＋轉入－轉出）',yuan(x.principal))+(x.exit?line('預估賣出成本（手續費＋交易稅）',yuan(x.exit)):'')+line('<b>賺賠（個人資產－本金－預估賣出成本）</b>',pl(x.gain))+
     note(`參考：已領股利 ${fmt(x.div)} 元${x.returned?`（其中回貸款帳戶 ${fmt(x.returned)} 元，已算進賺賠）`:''}、手續費合計 ${fmt(x.fees)} 元、賣出交易稅約 ${fmt(x.tax)} 元`))).join('')}</div>`;
 }
 function render(){
