@@ -314,6 +314,8 @@ const partyName=p=>{if(isLoan(p))return '貸款帳戶';const i=WHO.indexOf(p);re
 // 轉帳紀錄的對象可能寫「我／老婆」或戶名
 const isAcc=(p,i)=>p===WHO[i]||p===db.accounts[i]?.name;
 const ready=t=>num(t.shares)>0&&num(t.price)>0;
+// 股數顯示：2000 → 2 張、2500 → 2 張 500 股、300 → 300 股
+const lotText=n=>{const a=Math.abs(num(n)), l=Math.floor(a/1000), o=+(a%1000).toFixed(4);return (n<0?'-':'')+([l?fmt(l)+' 張':'',o||!l?o+' 股':''].filter(Boolean).join(' '))};
 const tradeCost=t=>num(t.shares)*num(t.price);
 const taxFor=(code,amount)=>Math.floor(Math.round(amount*(String(code).startsWith('00')?1000:3000))/1e6);
 const taxOf=t=>t.side==='sell'?taxFor(t.stockCode,tradeCost(t)):0;
@@ -703,13 +705,13 @@ function accountCard(x,i){
     (held.map(([c,n])=>{const p=priceOf(c), avg=avgPrice(a.id,c), value=n*p.v, total=x.mv+x.cash;
       // 三層：名稱與市值、持股說明與上限、按鈕
       return `<div class="hold"><div class="head"><span>${esc(c+' '+stockName(c))}</span><span class="big">${yuan(value)}</span></div>`+
-        note(`${fmt(n)} 股・均價 ${price(avg)}・未實現 ${pl(unrealized(a.id,c,n))}`)+
+        note(`${lotText(n)}・均價 ${price(avg)}・未實現 ${pl(unrealized(a.id,c,n))}`)+
         note(`占個人資金 ${pctText(value,total)}${limitNote(a,c,value,total)}`)+
         `<div class="item"><div class="right"><button class="alt" data-price="${esc(c)}">現價 ${price(p.v)}（${p.est?'未更新':esc(String(p.date).slice(5))+(p.source?' 收盤':' 手動')}）</button><button class="alt" data-limit="${esc(c)}" data-owner="${a.id}">設上限</button></div></div></div>`}).join('')||empty('尚無持股'))+
     `<h2>買賣紀錄${addBtn('trades','新增買賣',a.id)}</h2>`+
     (trades.map(t=>{
       const sell=t.side==='sell', amount=sell?tradeCost(t)-num(t.fee)-taxOf(t):tradeCost(t)+num(t.fee);
-      const sub=[esc(t.date)||'日期未填',num(t.shares)?fmt(t.shares)+' 股':'股數未填',num(t.price)?'@ '+price(t.price):'價格未填'];
+      const sub=[esc(t.date)||'日期未填',num(t.shares)?lotText(t.shares):'股數未填',num(t.price)?'@ '+price(t.price):'價格未填'];
       // 手續費、交易稅是 0 就不寫
       if(num(t.fee))sub.push('手續費 '+fmt(num(t.fee)));
       if(sell&&ready(t))sub.push('交易稅約 '+fmt(taxOf(t)));
@@ -1090,7 +1092,7 @@ const codes=()=>[...new Set([...Object.keys(NAMES),...db.trades.map(t=>t.stockCo
 const FORMS={
   fees:[['date','日期','date'],['category','分類','select',CATS],['name','項目','text',null,1],['amount','金額','number',null,1],['payer','誰付的','list',WHO],['paymentMethod','付款方式','list',['帳戶扣款','現金','轉帳','信用卡']],['fundSource','錢從哪裡出','select',['自付費用','貸款帳戶支出']],['note','備註','text']],
   transfers:[['date','日期','date',null,1],['fromParty','從哪裡','list',PARTIES,1],['toParty','轉到哪裡','list',PARTIES,1],['amount','金額','number',null,1],['fee','轉出費用（另從貸款帳戶扣，可不填）','pick',usedFees],['note','備註','text']],
-  trades:[['side','買賣','select',[['buy','買進'],['sell','賣出']]],['stockCode','股票代號','list',codes,1],['stockName','名稱（代號自動帶入）','text'],['shares','股數（可先不填）','number'],['price','價格（可先不填）','number'],['fee','手續費（自動試算，可修改）','number'],['date','日期（可先不填）','date']],
+  trades:[['side','買賣','select',[['buy','買進'],['sell','賣出']]],['stockCode','股票代號','list',codes,1],['stockName','名稱（代號自動帶入）','text'],['price','價格（可先不填）','number'],['shares','','lots'],['fee','手續費（自動試算，可修改）','number'],['date','日期（可先不填）','date']],
   dividends:[['date','日期','date',null,1],['stockCode','股票代號','list',codes,1],['amount','金額','number',null,1],['note','備註','text']],
   dividendOverrides:[['stockCode','股票代號','list',codes,1],['exDate','除息日','date'],['perShare','每股配息（未公告留空）','number']],
   loanPayments:[['due','扣款日','date',null,1],['principal','本金（照銀行明細）','number',null,1],['interest','利息（照銀行明細）','number',null,1],['note','備註','text']],
@@ -1117,6 +1119,11 @@ function openForm(title,fields,value,done){
   f.innerHTML=`<h2 style="margin-top:0">${esc(title)}</h2>`+fields.map(([k,label,type,opt,req])=>{
     const party=PARTY_KEYS.includes(k), v=party?partyName(value[k]??''):value[k]??'', r=req?'required':'';
     const raw=typeof opt==='function'?opt():opt, o=party?raw.map(partyName):raw;
+    // 股數拆成張數與零股輸入，存檔仍是總股數
+    if(type==='lots'){
+      const n=num(v), box=(name,text,x,hint)=>`<label>${text}<input name="${name}" type="number" value="${x||''}" placeholder="${hint}" step="1" min="0" inputmode="numeric"></label>`;
+      return box('lots','張數（1 張＝1,000 股）',Math.floor(n/1000),'0')+box('odd','零股（不滿 1 張）',+(n%1000).toFixed(4),'0')+`<input type="hidden" name="${k}" value="${n||''}">`;
+    }
     let el;
     if(type==='select')el=`<select name="${k}">${o.map(x=>{const [val,text]=Array.isArray(x)?x:[x,x];return `<option value="${esc(val)}" ${val===v?'selected':''}>${esc(text)}</option>`}).join('')}</select>`;
     else if(type==='list')el=`<input name="${k}" list="l-${k}" value="${esc(v)}" ${r} autocomplete="off"><datalist id="l-${k}">${o.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
@@ -1133,6 +1140,10 @@ function openForm(title,fields,value,done){
     fee.oninput=()=>{own=true};
     f.elements.shares.oninput=f.elements.price.oninput=()=>{if(!own)fee.value=feeFor(num(f.elements.shares.value)*num(f.elements.price.value))||''};
   }
+  if(f.elements.lots)f.elements.lots.oninput=f.elements.odd.oninput=()=>{
+    const n=num(f.elements.lots.value)*1000+num(f.elements.odd.value);
+    f.elements.shares.value=n||'';f.elements.shares.oninput?.();
+  };
   // 輸入欄右邊的箭頭：點了才跳出以前填過的數字，選完或點別處就收起
   f.onclick=e=>{
     const hit=e.target.closest('.drop'), used=e.target.closest('[data-used]');
@@ -1150,7 +1161,7 @@ function openForm(title,fields,value,done){
   }
   f.onsubmit=()=>{
     const out={};
-    fields.forEach(([k,,type])=>{const v=f.elements[k].value.trim();out[k]=(type==='number'||type==='pick')&&v!==''?Number(v):PARTY_KEYS.includes(k)?partyValue(v,value[k]):v});
+    fields.forEach(([k,,type])=>{const v=f.elements[k].value.trim();out[k]=['number','pick','lots'].includes(type)&&v!==''?Number(v):PARTY_KEYS.includes(k)?partyValue(v,value[k]):v});
     const before=snap();done(out);save();report('已儲存',before);
   };
   $('#dlg').showModal();
