@@ -319,7 +319,12 @@ const taxFor=(code,amount)=>Math.floor(Math.round(amount*(String(code).startsWit
 const taxOf=t=>t.side==='sell'?taxFor(t.stockCode,tradeCost(t)):0;
 // 手續費試算：公定費率 0.1425%，每筆最低 20 元，小數捨去；有折扣時由使用者修改
 const feeFor=amount=>amount>0?Math.max(20,Math.floor(Math.round(amount*1425)/1e6)):0;
-const stockName=c=>db.trades.find(t=>t.stockCode===c&&t.stockName)?.stockName||NAMES[c]||'';
+// 證交所收盤行情裡的名稱對照，每次更新收盤價時存在這台裝置，沒記過的股票也能帶出名稱
+const NAMELIST='貸款統計-股票名稱';
+let listed={};try{listed=JSON.parse(store.get(NAMELIST))||{}}catch{}
+// 代號一律大寫、去空白（例如 00406a → 00406A）
+const cleanCode=v=>String(v??'').normalize('NFKC').trim().toUpperCase();
+const stockName=c=>db.trades.find(t=>t.stockCode===c&&t.stockName)?.stockName||NAMES[c]||listed[c]||'';
 function priceOf(code){
   const p=db.prices.find(x=>x.stockCode===code);
   if(p&&num(p.price))return {v:num(p.price),est:false,date:p.date,source:p.source};
@@ -417,8 +422,9 @@ async function updatePrices(){
       return res.text();
     };
     const rows=(await get().catch(get)).trim().split(/\r?\n/).map(l=>l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.replace(/^"|"$/g,'').trim()));
-    const at=k=>rows[0].indexOf(k), iDate=at('日期'), iCode=at('證券代號'), iClose=at('收盤價');
+    const at=k=>rows[0].indexOf(k), iDate=at('日期'), iCode=at('證券代號'), iClose=at('收盤價'), iName=at('證券名稱');
     if([iDate,iCode,iClose].some(i=>i<0))throw new Error('回應格式不符');
+    if(iName>=0){listed=Object.fromEntries(rows.slice(1).filter(r=>r[iCode]&&r[iName]).map(r=>[r[iCode],r[iName]]));store.set(NAMELIST,JSON.stringify(listed))}
     const codes=new Set(db.trades.map(t=>t.stockCode));
     let changed=false, id=newId();
     rows.slice(1).forEach(r=>{
@@ -1120,7 +1126,7 @@ function openForm(title,fields,value,done){
     return `<label>${label}${el}</label>`;
   }).join('')+'<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
   $('#cancel').onclick=()=>$('#dlg').close();
-  if(f.stockName)f.stockCode.oninput=()=>{f.stockName.value=stockName(f.stockCode.value.trim())};
+  if(f.stockName)f.stockCode.oninput=f.stockCode.onchange=()=>{f.stockName.value=stockName(cleanCode(f.stockCode.value))};
   // 買賣：依股數與價格試算手續費；已填過或自己改過的不動
   if(f.elements.shares&&f.elements.price&&f.elements.fee){
     const fee=f.elements.fee;let own=num(fee.value)>0;
@@ -1157,6 +1163,7 @@ function editRecord(list,id,preset){
   openForm((old?'編輯':'新增'),fields,value,out=>{
     // 數字欄位留空時，既有格式以 0 表示
     ['amount','shares','price','fee'].forEach(k=>{if(k in out&&out[k]==='')out[k]=0});
+    if('stockCode' in out)out.stockCode=cleanCode(out.stockCode);
     if(list==='transfers'&&!isLoan(out.fromParty))out.fee=0;
     if(old){Object.assign(old,out);delete old.auto}
     else db[list].push({id:newId(),...(preset?.accountId?{accountId:preset.accountId}:{}),...(list==='dividends'&&preset?.exDate?{exDate:preset.exDate}:{}),...out});
