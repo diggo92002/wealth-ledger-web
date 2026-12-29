@@ -508,6 +508,12 @@ function yearly(){
   return {each,all:sum(each,v=>v),mine:each[0]||0,known:list.some(e=>(estimate(e,0)||0)>0)};
 }
 
+// 用目前持股套近一年每次配息推估一年股利，不管除息當時有沒有持有
+function yearlyByHolding(i){
+  const t=today(), from=ymd(+t.slice(0,4)-1,+t.slice(5,7),+t.slice(8)), known=events();
+  return sum(Object.entries(holdings(db.accounts[i].id)).filter(([,n])=>n>0),([c,n])=>n*sum(pastDividends(c,known).filter(x=>x.d>from),x=>num(x.v)));
+}
+
 /* ---- 每月10號還款 ---- */
 // 撥款日之後、今天以前的每個 10 號，沒有紀錄的就是待確認
 function pendingPayments(){
@@ -523,10 +529,11 @@ function pendingPayments(){
 }
 // 僅供對照的估算值，實際以銀行明細為準
 // 用扣款日當時的利率與目前帳戶餘額估算；本金＝每月還款－利息
-function paymentGuess(due){
+// empty＝假設貸款帳戶沒有存款，全額計息
+function paymentGuess(due,empty){
   const h=db.rateAdjustments.filter(r=>r.date&&r.date<=due).sort((a,b)=>a.date.localeCompare(b.date)).pop();
   const r=h?num(h.rate):num(db.loan.annualRate);
-  const interest=Math.round(Math.max(0,left()-Math.max(0,loanCash().bal))*r/100/12);
+  const interest=Math.round(Math.max(0,left()-(empty?0:Math.max(0,loanCash().bal)))*r/100/12);
   return {principal:Math.max(0,num(db.loan.monthlyPayment)-interest),interest};
 }
 // 扣款日到了就用估算值自動記一筆（標記 auto）；手動改過的不再動
@@ -656,7 +663,8 @@ function home(s){
   if(lc.fees)alloc.push(['貸款帳戶支出',lc.fees,'#b9c2bb']);
   alloc.push(['貸款帳戶餘額（抵利）',off,COLORS[4]]);
   const rest=amount+extra-sum(alloc,a=>a[1]);
-  const y=yearly(), avg=y.mine/12, pay=num(l.monthlyPayment);
+  const avg=yearlyByHolding(0)/12, pay=num(l.monthlyPayment), due=nextDebit(), withCash=paymentGuess(due), noCash=paymentGuess(due,true);
+  const split=g=>`利息 ${fmt(g.interest)}＋本金 ${fmt(g.principal)}`;
   return [`<h2>總覽</h2>`+monthBlock()+
   (neg.length?`<div class="notice">可用現金為負數：${esc(neg.join('、'))}，請檢查轉帳或買進紀錄。</div>`:'')+
   (off<0?`<div class="notice">貸款帳戶餘額算出來是負數，請檢查撥款、轉帳或還款紀錄。</div>`:'')+
@@ -683,10 +691,11 @@ function home(s){
     alloc.map(a=>line(`<span class="dot" style="background:${a[2]}"></span>${esc(a[0])}`,yuan(a[1]))).join('')+
     (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(extra?note(`其中 ${fmt(extra)} 元是後來存入貸款帳戶的錢（含股利）。`):'')),
   block('股利還款覆蓋率',
-    line('月平均股利（預估）',yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
-    line('每月還款',yuan(pay))+bar([[100,COLORS[4]]])+
-    `<div class="stats">${stat2('覆蓋率',y.known?pctText(avg,pay):'—')}${stat2('每月差額',y.known?yuan(avg-pay):'—')}</div>`+
-    note(`${y.known?'':'持股尚無已公告的配息，覆蓋率待公告後顯示。'}用近一年與已公告的預估股利除以 12 來比，僅計 ${esc(accName(0))} 的帳戶。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
+    line(`月平均股利 ${mark(false)}`,yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
+    line(`每月還款<div class="label">目前帳戶有存款：${split(withCash)}</div>`,yuan(pay))+
+    line(`<span class="label">帳戶沒有存款時</span><div class="label">${split(noCash)}</div>`,`<span class="label">${fmt(noCash.interest+noCash.principal)} 元</span>`)+bar([[100,COLORS[4]]])+
+    `<div class="stats">${stat2('覆蓋率',avg?pctText(avg,pay):'—')}${stat2('每月差額',avg?yuan(avg-pay):'—')}</div>`+
+    note(`股利用目前持股 × 近一年每次配息 ÷ 12 推估，僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款以每月金額固定、下次扣款日 ${esc(due)} 估算，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
 }
 function spending(){
   // 從貸款帳戶固定扣款的項目不列在這裡（紀錄保留，仍會從貸款帳戶餘額扣除）
