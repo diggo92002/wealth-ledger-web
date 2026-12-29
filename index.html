@@ -656,13 +656,13 @@ function loanCash(){
 }
 const saving=()=>Math.min(Math.max(0,loanCash().bal),Math.max(0,left()))*rate()/100/12;
 
-// 有沒有抵利存款的利息比較（依剩餘貸款與目前利率估算）
+// 有沒有存款抵利的還款比較（本金＋利息，和每月還款同一套估算）；一年＝一般月份×12
 function offsetTable(){
-  const off=loanCash().bal, r=rate()/100;
-  const withIt=Math.max(0,left()-Math.max(0,off))*r, without=left()*r;
-  const row=(name,y)=>`<tr><td>${name}</td><td>${fmt(y/12)} 元</td><td>${fmt(y)} 元</td></tr>`;
-  return `<table class="cmp"><thead><tr><th></th><th>每月利息</th><th>一年利息</th></tr></thead><tbody>${
-    row(`有抵利（帳戶餘額 ${fmt(off)} 元）`,withIt)}${row('無抵利',without)}${row('<b>抵利節省</b>',without-withIt)}</tbody></table>`;
+  const due=nextDebit(), pay=empty=>paymentGuess(due,{month:true,empty}).total, without=pay(true), withIt=pay(false);
+  const base=n=>`<div class="label">以 ${fmt(Math.max(0,n))} 元計息</div>`;
+  const row=(name,m)=>`<tr><td>${name}</td><td>${fmt(m)} 元</td><td>${fmt(m*12)} 元</td></tr>`;
+  return `<table class="cmp"><thead><tr><th>還款估算</th><th>每月</th><th>一年</th></tr></thead><tbody>${
+    row('沒有存款時'+base(left()),without)}${row('目前（存款抵減後）'+base(left()-Math.max(0,loanCash().bal)),withIt)}${row('<b>少繳金額</b>',without-withIt)}</tbody></table>`;
 }
 /* ---- 各區塊 ---- */
 function home(s){
@@ -695,11 +695,12 @@ function home(s){
     line('<b>可用現金合計</b>',`<span class="big">${yuan(cash)}</span>`))+
   ``,
   spending()+
-  block('貸款帳戶（抵利）',
-    `<div class="stats">${stat2('帳戶餘額',yuan(off))}${stat2('實際計息貸款',yuan(Math.max(0,left()-Math.max(0,off))))}${stat2('每月約省利息',yuan(saving()))}</div>`+
+  block('貸款帳戶（抵利）',note('帳戶裡的存款可抵減貸款，抵減的部分不計利息。')+
+    `<div class="stats">${stat2('帳戶餘額',yuan(off))}${stat2('需計息的貸款',yuan(Math.max(0,left()-Math.max(0,off))))}${stat2('每月約省利息',yuan(saving()))}</div>`+
     offsetTable()+
     (lc.undated.length?note(`另有 ${lc.undated.length} 筆貸款帳戶支出（${fmt(sum(lc.undated,f=>num(f.amount)))} 元）沒填日期或還沒到，先不扣。`):'')+
-    note('自行存入請記一筆轉帳到「貸款帳戶」'),
+    note(`還款含本金與利息，依年利率 ${rateAt(nextDebit())}% 估算；一年以每月金額 × 12 計。`)+
+    note('存錢進這個帳戶後，請按「新增轉帳」，「轉到哪裡」選「貸款帳戶」，餘額與利息才會更新。'),
     addBtn('transfers','新增轉帳'))+
   block('貸款資金分配',
     bar(alloc.map(a=>[amount?Math.max(0,a[1])/(amount+extra)*100:0,a[2]]))+
