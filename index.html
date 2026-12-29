@@ -700,6 +700,12 @@ function home(s){
   alloc.push(['貸款帳戶餘額（抵利）',off,COLORS[4]]);
   const rest=amount+extra-sum(alloc,a=>a[1]);
   const avg=yearlyByHolding(0)/12, due=nextDebit(), pay=paymentGuess(due,{month:true}).total, noCash=paymentGuess(due,{month:true,empty:true}).total, first=firstDays(due), coming=nextMonthDividends(0), comingSum=sum(coming.rows,x=>x.n*num(x.v)), comingSure=coming.rows.length>0&&coming.rows.every(x=>x.sure);
+  const share=v=>`<span class="label" style="margin-right:8px">${v?pctText(v,amount+extra):'0%'}</span>${yuan(v)}`;
+  const allocCard=`<div class="alloc">${block('貸款資金分配',
+    bar(alloc.map(a=>[amount?Math.max(0,a[1])/(amount+extra)*100:0,a[2]]))+
+    alloc.map(a=>line(`<span class="dot" style="background:${a[2]}"></span>${esc(a[0])}`,share(a[1]))).join('')+
+    (Math.round(rest)?line('轉到其他地方',share(rest)):'')+line('<b>合計</b>',`<b>${yuan(amount+extra)}</b>`)+
+    note(extra?`撥款 ${fmt(amount)} 元，加上後來存入貸款帳戶的 ${fmt(extra)} 元（含股利）。`:'等於貸款撥款金額。'))}</div>`;
   return [`<h2>總覽</h2>`+monthBlock()+
   (neg.length?`<div class="notice">可用現金為負數：${esc(neg.join('、'))}，請檢查轉帳或買進紀錄。</div>`:'')+
   (off<0?`<div class="notice">貸款帳戶餘額算出來是負數，請檢查撥款、轉帳或還款紀錄。</div>`:'')+
@@ -722,18 +728,14 @@ function home(s){
     yearlyDebit()+
     note(`還款含本金與利息，依年利率 ${rateAt(nextDebit())}% 估算；一年以每月金額 × 12 計。`)+
     note('存錢進這個帳戶後，請按「新增轉帳」，「轉到哪裡」選「貸款帳戶」，餘額與利息才會更新。'),
-    addBtn('transfers','新增轉帳'))+
-  block('貸款資金分配',
-    bar(alloc.map(a=>[amount?Math.max(0,a[1])/(amount+extra)*100:0,a[2]]))+
-    alloc.map(a=>line(`<span class="dot" style="background:${a[2]}"></span>${esc(a[0])}`,yuan(a[1]))).join('')+
-    (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(extra?note(`其中 ${fmt(extra)} 元是後來存入貸款帳戶的錢（含股利）。`):'')),
+    addBtn('transfers','新增轉帳')),
   block('股利還款覆蓋率',
     line(`月平均股利 ${mark(false)}`,yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
     line(`下個月股利（${+coming.month.slice(5)} 月） ${coming.rows.length?mark(comingSure):''}${coming.rows.map(x=>`<div class="label">${esc(x.c)}・除息 ${esc(x.d.slice(5))}（${x.dated?'實際':'推估'}）・${x.v==null?'金額待確認':`${fmt(x.n*x.v)} 元（${x.sure?'實際':'推估'}）`}</div>`).join('')||'<div class="label">下個月沒有持股除息</div>'}`,yuan(comingSum))+bar([[pay?comingSum/pay*100:0,COLORS[0]]])+
     line(`每月還款 ${tag('預計')}<div class="label">利率 ${rateAt(due)}%，下次可能調整 ${nextAdjust()}</div><div class="label">帳戶沒有存款時：${fmt(noCash)} 元</div>${first?`<div class="label">首期 ${esc(due.slice(5))} 只計 ${first} 天利息：${fmt(paymentGuess(due).total)} 元</div>`:''}`,yuan(pay))+
     (payStale(due)?'<div class="notice">利率已調整，請在利率調整紀錄填寫新的每月還款。</div>':'')+bar([[100,COLORS[4]]])+
     `<div class="stats">${stat2('覆蓋率',avg?pctText(avg,pay):'—')}${stat2('每月差額',avg?yuan(avg-pay):'—')}</div>`+
-    note(`月平均股利用目前持股 × 近一年每次配息 ÷ 12 推估；下個月股利依除息日月份計算，已公告用公告金額，未公告依上次配息推估，實際入帳通常更晚。覆蓋率與每月差額用月平均股利計算。僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款已扣掉存款省下的利息，存款減少時每月扣款會增加，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
+    note(`月平均股利用目前持股 × 近一年每次配息 ÷ 12 推估；下個月股利依除息日月份計算，已公告用公告金額，未公告依上次配息推估，實際入帳通常更晚。覆蓋率與每月差額用月平均股利計算。僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款已扣掉存款省下的利息，存款減少時每月扣款會增加，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`)),allocCard];
 }
 function spending(){
   // 從貸款帳戶固定扣款的項目不列在這裡（紀錄保留，仍會從貸款帳戶餘額扣除）
@@ -752,7 +754,7 @@ function spending(){
     (auto.length+moved.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length+moved.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount))+sum(moved,t=>num(t.fee)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}${byDate(moved).map(t=>item('轉出費用',esc(t.date)+'・轉到 '+esc(partyName(t.toParty)),yuan(num(t.fee))+`<button class="alt" data-edit="transfers" data-id="${t.id}">編輯</button>`)).join('')}</details>`:''),
     addBtn('fees','新增支出'));
 }
-function loanSection(){
+function loanSection(allocCard){
   const l=db.loan;
   const days=Math.round((Date.parse(nextDebit())-Date.parse(today()))/86400000);
   return `<h2>貸款總帳<button class="alt" data-loan="1">編輯貸款數字</button></h2>
@@ -761,7 +763,7 @@ function loanSection(){
     ${stat2('每月還款 '+tag('預計'),yuan(paymentGuess(nextDebit(),{month:true}).total))}${stat2('每月扣款日','10 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
     ${stat2('已付利息',yuan(interestTotal()))}${stat2('剩餘貸款',yuan(left()))}${stat2('貸款帳戶餘額（抵利）',yuan(loanCash().bal))}${stat2('每月約省利息',yuan(saving()))}
   </div></div>`+
-  paymentBlock()+
+  allocCard+paymentBlock()+
   block('利率調整紀錄',
     note('每年 2、5、8、11 月 20 日調整')+
     (byDate(db.rateAdjustments).map(r=>item(`${esc(r.rate)}%`,esc(r.date)+(num(r.payment)>0?`・每月還款（未扣抵利） ${fmt(num(r.payment))} 元`:'・每月還款未填，沿用之前的金額')+(r.note?'・'+esc(r.note):''),ops('rateAdjustments',r.id))).join('')||empty('尚無調整紀錄')),
@@ -1051,8 +1053,8 @@ function render(){
   $('#status').style.cursor=cloudOn()?'pointer':'';
   if(!db){$('#view').innerHTML='<div class="card empty">尚無資料。請按上方「雲端同步」，或「匯入 data.json」。</div>';return}
   const s=stats(), y=window.scrollY;
-  const [overview,loanCards,cover]=home(s);
-  const parts={'s-home':overview,'s-loan':loanSection(),'s-loanx':loanCards,'s-acct':accountSection(s),'s-div':dividendSection(s),'s-cover':cover,'s-next':nextBlock(),'s-hist':historyBlock(),'s-move':transferSection(),'s-check':checkSection(s)};
+  const [overview,loanCards,cover,allocCard]=home(s);
+  const parts={'s-home':overview,'s-loan':loanSection(allocCard),'s-loanx':loanCards,'s-acct':accountSection(s),'s-div':dividendSection(s),'s-cover':cover,'s-next':nextBlock(),'s-hist':historyBlock(),'s-move':transferSection(),'s-check':checkSection(s)};
   $('#view').innerHTML=PAGES.flatMap(p=>p[2]).map(id=>`<section id="${id}">${parts[id]}</section>`).join('');
   applyView();
   window.scrollTo(0,y);
@@ -1260,7 +1262,7 @@ const VIEWER='貸款統計-檢視者', HIDDEN='貸款統計-隱藏項目';
 function viewItems(){
   const sec=id=>()=>document.getElementById(id), box=title=>()=>card(title);
   const items=[['總覽','month','本月重點',box('本月重點')],['總覽','net','現在淨值',()=>document.querySelector('#s-home .hero')],['總覽','gain','帳面賺賠',()=>document.querySelector('#s-home .grid')],['總覽','cash','可用現金',box('可用現金')],
-    ['貸款','s-loan','貸款總帳',sec('s-loan')],['貸款','spend','支出總計',box('支出總計')],['貸款','loanacct','貸款帳戶（抵利）',box('貸款帳戶（抵利）')],['貸款','alloc','貸款資金分配',box('貸款資金分配')],
+    ['貸款','s-loan','貸款總帳',()=>document.querySelectorAll('#s-loan>:not(.alloc)')],['貸款','alloc','貸款資金分配',box('貸款資金分配')],['貸款','spend','支出總計',box('支出總計')],['貸款','loanacct','貸款帳戶（抵利）',box('貸款帳戶（抵利）')],
     ['股票','s-acct','股票帳戶',sec('s-acct')],['股票','trades','買賣紀錄',()=>document.querySelectorAll('#s-acct .tradelist')],['股票','s-div','配息公告',sec('s-div')],['股票','cover','股利還款覆蓋率',box('股利還款覆蓋率')],
     ['股利','s-next','即將除息與試算',sec('s-next')],['股利','s-hist','近一年歷史股利',sec('s-hist')],
     ['紀錄','s-move','轉帳紀錄',sec('s-move')],['紀錄','s-check','對帳',sec('s-check')]].map(([group,k,label,el])=>({group,k,label,el}));
@@ -1284,7 +1286,7 @@ function applyView(){
 // 整頁都被取消勾選時，頁籤一起收起
 function showPage(){
   const shown=el=>el&&el.style.display!=='none';
-  const hasContent=id=>{const el=document.getElementById(id);return shown(el)&&(!['s-home','s-loanx','s-cover'].includes(id)||[...el.querySelectorAll('.card')].some(c=>shown(c)&&shown(c.parentElement)))};
+  const hasContent=id=>{const el=document.getElementById(id);return shown(el)&&(!['s-home','s-loan','s-loanx','s-cover'].includes(id)||[...el.querySelectorAll('.card')].some(c=>shown(c)&&shown(c.parentElement)))};
   const open=PAGES.filter(p=>!db||p[2].some(hasContent)).map(p=>p[0]);
   if(open.length&&!open.includes(page))page=open[0];
   PAGES.forEach(([k,,ids])=>{
