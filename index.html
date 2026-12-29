@@ -565,9 +565,11 @@ function syncPayments(){
 function catchUp(){if(db&&syncPayments())save(true)}
 function paymentBlock(){
   const rows=[...db.loanPayments].sort((a,b)=>String(b.due).localeCompare(String(a.due)));
-  return block('每月還款（10 號扣款）',
-    note('系統估算值，請依銀行明細編輯')+
-    (rows.map(p=>item(esc(p.due),`本金 ${fmt(num(p.principal))}・利息 ${fmt(num(p.interest))}${p.note?'・'+esc(p.note):''}`,yuan(num(p.principal)+num(p.interest))+(p.auto?`<button class="alt" data-edit="loanPayments" data-id="${p.id}">編輯</button>`:ops('loanPayments',p.id)))).join('')||empty(`尚無紀錄，下次扣款日 ${nextDebit()}`)));
+  const due=nextDebit(), g=paymentGuess(due), recorded=rows.some(p=>String(p.due).slice(0,7)===due.slice(0,7));
+  return block('每月還款紀錄（10 號扣款）',
+    note('預計：尚未扣款。推估：已到扣款日，系統先記的估算值。實際：依銀行明細編輯過的金額。')+
+    (recorded||left()<=0?'':item(esc(due)+' '+tag('預計'),`本金 ${fmt(g.principal)}・利息 ${fmt(g.interest)}`,yuan(g.principal+g.interest)))+
+    (rows.map(p=>item(esc(p.due)+' '+mark(!p.auto),`本金 ${fmt(num(p.principal))}・利息 ${fmt(num(p.interest))}${p.note?'・'+esc(p.note):''}`,yuan(num(p.principal)+num(p.interest))+(p.auto?`<button class="alt" data-edit="loanPayments" data-id="${p.id}">編輯</button>`:ops('loanPayments',p.id)))).join('')||empty('尚無扣款紀錄，扣款日到了會自動列在這裡。')));
 }
 
 /* ---- 股利待入帳 ---- */
@@ -702,7 +704,7 @@ function home(s){
     (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(extra?note(`其中 ${fmt(extra)} 元是後來存入貸款帳戶的錢（含股利）。`):'')),
   block('股利還款覆蓋率',
     line(`月平均股利 ${mark(false)}`,yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
-    line(`每月還款${first?` <span class="tag">首期 ${first} 天</span>`:''}<div class="label">利率 ${rateAt(due)}%，下次可能調整 ${nextAdjust()}</div><div class="label">${split(withCash)}</div><div class="label">帳戶沒有存款時：${split(noCash)}，總額相同</div>`,yuan(pay))+
+    line(`每月還款 ${tag('預計')}${first?` <span class="tag">首期 ${first} 天</span>`:''}<div class="label">利率 ${rateAt(due)}%，下次可能調整 ${nextAdjust()}</div><div class="label">${split(withCash)}</div><div class="label">帳戶沒有存款時：${split(noCash)}，總額相同</div>`,yuan(pay))+
     (payStale(due)?'<div class="notice">利率已調整，請在利率調整紀錄填寫新的每月還款。</div>':'')+bar([[100,COLORS[4]]])+
     `<div class="stats">${stat2('覆蓋率',avg?pctText(avg,pay):'—')}${stat2('每月差額',avg?yuan(avg-pay):'—')}</div>`+
     note(`股利用目前持股 × 近一年每次配息 ÷ 12 推估，僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款依下次扣款日 ${esc(due)} 估算，利率沒調整時每月金額相同${first?`；首期不滿一個月，利息從撥款日起按 ${first} 天計算，下一期起恢復整月`:''}，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
@@ -732,7 +734,7 @@ function loanSection(){
   return `<h2>貸款總帳<button class="alt" data-loan="1">編輯貸款數字</button></h2>
   <div class="card"><div class="stats">
     ${stat2('撥款金額',yuan(num(l.loanAmount)))}${stat2('撥款日期',esc(l.loanDate)||'未填')}${stat2('目前利率（年）',rateText()+'%')}${stat2('下次調整日期',nextAdjust())}
-    ${stat2('每月還款',yuan(payAt(nextDebit())))}${stat2('每月扣款日','10 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
+    ${stat2('每月還款 '+tag('預計'),yuan(payAt(nextDebit())))}${stat2('每月扣款日','10 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
     ${stat2('已付利息',yuan(interestTotal()))}${stat2('剩餘貸款',yuan(left()))}${stat2('貸款帳戶餘額（抵利）',yuan(loanCash().bal))}${stat2('每月約省利息',yuan(saving()))}
   </div></div>`+
   paymentBlock()+
@@ -1179,7 +1181,7 @@ function monthBlock(){
   const pending=pendingDividends().length, [state,help,warn]=backupState();
   const cell=(label,value,sub,cls='box')=>`<div class="${cls}"><div class="label">${label}</div><div class="big">${value}</div>${note(sub)}</div>`;
   return block('本月重點',(linkError?`<div class="notice">${esc(linkError)}</div>`:'')+
-    `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・${fmt(payAt(nextDebit()))} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${warn?cell('資料備份',state,esc(help),'box own'):''}</div>`);
+    `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・預計 ${fmt(payAt(nextDebit()))} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${warn?cell('資料備份',state,esc(help),'box own'):''}</div>`);
 }
 addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
 
