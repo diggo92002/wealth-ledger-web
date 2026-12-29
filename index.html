@@ -959,7 +959,8 @@ const simRows=(list,group)=>list.map(x=>{const n=simShares(x.c,x.n), v=sim[perso
     note(`除息日 ${esc(x.d)}（${x.dated?'實際':'推估'}）・每股 ${x.v==null?'待確認':`${price(x.v)} 元（${x.sure?'實際':'推估'}）`}${x.pay?'・發放日 '+esc(x.pay):''}`)+
     `<div class="simclose"><span>${closeText(x.c)}</span><span>市值 <b data-worth>${closeOf(x.c)?yuan(n*closeOf(x.c)):'—'}</b></span></div>`+
     `<div class="simrow">${box('lots','張數')}${box('odd','零股')}</div><div class="simclose" data-buy>${buyText(n-x.n,buyCost(n,x.n,closeOf(x.c)))}</div></div>`}).join('')+
-  line('<b>試算小計</b>',`<b class="big" data-simsum="${group}">${yuan(simSum(list))}</b>`);
+  // 只有同一個月除息的才加總；之後才除息的分散在不同月份，不加
+  (group==='soon'?line('<b>試算小計</b>',`<b class="big" data-simsum="${group}">${yuan(simSum(list))}</b>`):'');
 function nextBlock(){
   // 還沒有股票的帳戶列出全部股票，才能先試算
   const own=ownCodes(), all=nextDividends().filter(x=>!own.size||own.has(x.c)), month=all[0]?.d.slice(0,7), list=all.filter(x=>x.d.startsWith(month));
@@ -977,8 +978,7 @@ function nextBlock(){
       mine.map(x=>line(`${esc(x.c+' '+stockName(x.c))} ${mark(x.sure)}<div class="label">除息日 ${esc(x.d.slice(5))}（${x.dated?'實際':'推估'}）</div><div class="label">${x.n?lotText(x.n):'尚未持有'} × 每股 ${x.v==null?'待確認':`${price(x.v)} 元（${x.sure?'實際':'推估'}）`}</div>`,x.v==null?'—':yuan(x.n*x.v))).join('')+
       note('實際＝已公告；推估＝還沒公告，依上次配息估算。金額未扣補充保費與匯費。'))+
     block('股利試算・'+soon,note('輸入這個帳戶想持有的總張數與零股，立即算出這次可領多少；先帶入目前持股，不會存成買賣紀錄。輸入的數字會記在這台裝置；兩格都清空，下次開啟就恢復目前持股。')+simRows(now,'soon')+(later.length?'':totals))+
-    (later.length?block('股利試算・之後才除息',note(`${+month.slice(5)%12+1} 月起才除息，每檔只列最近一次。日期與金額可能變動，以公告為準。`)+simRows(later,'later')+
-      line('<b>兩組合計</b>',`<b class="big" id="simTotal">${yuan(simSum([...now,...later]))}</b>`)+totals):'')+
+    (later.length?block('股利試算・之後才除息',note(`${+month.slice(5)%12+1} 月起才除息，每檔只列最近一次。日期與金額可能變動，以公告為準。`)+simRows(later,'later')+totals):'')+
     compareBlock();
 }
 // 單次殖利率提醒：依月配、季配各設一個百分比，低於就用紅字；只存在這台裝置
@@ -1459,7 +1459,6 @@ document.addEventListener('input',e=>{
   const market=x=>shares(x)*num(x.dataset.close);
   if(num(row.dataset.close))row.querySelector('[data-worth]').innerHTML=yuan(market(row));
   document.querySelectorAll('[data-simsum]').forEach(b=>b.innerHTML=yuan(sum(rows.filter(x=>x.dataset.group===b.dataset.simsum),worth)));
-  if($('#simTotal'))$('#simTotal').innerHTML=yuan(sum(rows,worth));
   if($('#simWorth'))$('#simWorth').innerHTML=yuan(sum(rows,market));
   const own=x=>num(x.dataset.now), cost=x=>buyCost(shares(x),own(x),num(x.dataset.close));
   row.querySelector('[data-buy]').innerHTML=buyText(shares(row)-own(row),cost(row));
