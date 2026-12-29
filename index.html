@@ -240,6 +240,7 @@ html{touch-action:pan-x pan-y}
 #form label[hidden]{display:none}
 .divs th,.divs td{white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:3px;padding-right:3px}.divs th{white-space:normal;word-break:keep-all}.scroll{overflow-x:auto}
 .simrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}.simrow label{font-size:13px;color:var(--sub)}
+.simclose{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-top:6px}
 .mark{display:inline-block;font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:6px;background:#fdf0dc;color:#a35f00;vertical-align:middle}.mark.sure{background:var(--soft);color:var(--main)}
 </style>
 </head>
@@ -901,17 +902,25 @@ function compareBlock(){
     }</tbody></table></div>`);
 }
 // 試算用的張數與零股，只在畫面上算，不存檔；沒改過的用目前持股
-const sim={};
+// 試算張數只存在這台裝置，不寫進 data.json、不同步；兩格都清空就不存，下次開啟帶回目前持股
+const SIM='貸款統計-股利試算';
+const sim=(()=>{try{const v=JSON.parse(store.get(SIM));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}})();
+const saveSim=()=>store.set(SIM,JSON.stringify(Object.fromEntries(Object.entries(sim).filter(([,v])=>v&&(v.lots!==''||v.odd!=='')))));
 const simShares=(c,now)=>sim[c]?num(sim[c].lots)*1000+num(sim[c].odd):now;
 const heldAll=(c,d)=>sum(db.accounts.slice(0,4),a=>Math.max(0,heldBefore(a.id,c,d)));
 // 實際＝已公告（綠）；推估（橘）
 const mark=sure=>`<span class="mark ${sure?'sure':''}">${sure?'實際':'推估'}</span>`;
 const simSum=list=>sum(list,x=>simShares(x.c,x.n)*num(x.v));
+// 收盤價與試算市值；沒抓到收盤價就不算市值
+const closeOf=c=>{const p=priceOf(c);return p.est?0:p.v};
+const closeText=c=>{const p=priceOf(c);return p.est?'收盤價 尚未取得':`${p.source?'收盤價':'手動現價'} ${price(p.v)} 元（${esc(String(p.date).slice(5))}）`};
+const simWorth=list=>sum(list,x=>simShares(x.c,x.n)*closeOf(x.c));
 // 一組試算：每檔輸入張數與零股，最後列小計
 const simRows=(list,group)=>list.map(x=>{const n=simShares(x.c,x.n), v=sim[x.c]||{lots:Math.floor(x.n/1000)||'',odd:+(x.n%1000).toFixed(4)||''};
   const box=(k,text)=>`<label>${text}<input type="number" min="0" step="1" inputmode="numeric" placeholder="0" data-sim="${esc(x.c)}" data-part="${k}" value="${esc(v[k])}"></label>`;
-  return `<div class="hold sim" data-group="${group}" data-code="${esc(x.c)}" data-now="${x.n}" data-per="${x.v??''}"><div class="head"><span>${esc(x.c+' '+stockName(x.c))}</span><span class="big" data-out>${x.v==null?'—':yuan(n*x.v)}</span></div>`+
+  return `<div class="hold sim" data-group="${group}" data-code="${esc(x.c)}" data-now="${x.n}" data-per="${x.v??''}" data-close="${closeOf(x.c)}"><div class="head"><span>${esc(x.c+' '+stockName(x.c))}</span><span class="big" data-out>${x.v==null?'—':yuan(n*x.v)}</span></div>`+
     note(`除息日 ${esc(x.d)}（${x.dated?'實際':'推估'}）・每股 ${x.v==null?'待確認':`${price(x.v)} 元（${x.sure?'實際':'推估'}）`}${x.pay?'・發放日 '+esc(x.pay):''}`)+
+    `<div class="simclose"><span>${closeText(x.c)}</span><span>市值 <b data-worth>${closeOf(x.c)?yuan(n*closeOf(x.c)):'—'}</b></span></div>`+
     `<div class="simrow">${box('lots','張數')}${box('odd','零股')}</div></div>`}).join('')+
   line('<b>試算小計</b>',`<b class="big" data-simsum="${group}">${yuan(simSum(list))}</b>`);
 function nextBlock(){
@@ -927,9 +936,10 @@ function nextBlock(){
       (each.length>1?each.map(([i,v])=>line(dot(i)+esc(accName(i)),yuan(v))).join(''):'')+
       now.map(x=>line(`${esc(x.c+' '+stockName(x.c))} ${mark(x.sure)}<div class="label">除息日 ${esc(x.d.slice(5))}（${x.dated?'實際':'推估'}）</div><div class="label">${x.n?lotText(x.n):'尚未持有'} × 每股 ${x.v==null?'待確認':`${price(x.v)} 元（${x.sure?'實際':'推估'}）`}</div>`,x.v==null?'—':yuan(x.n*x.v))).join('')+
       note('實際＝已公告；推估＝還沒公告，依上次配息估算。金額未扣補充保費與匯費。'))+
-    block('股利試算・'+soon,note('輸入想持有的總張數與零股，立即算出這次可領多少；先帶入目前持股，不會存成買賣紀錄。')+simRows(now,'soon'))+
+    block('股利試算・'+soon,note('輸入想持有的總張數與零股，立即算出這次可領多少；先帶入目前持股，不會存成買賣紀錄。輸入的數字會記在這台裝置；兩格都清空，下次開啟就恢復目前持股。')+simRows(now,'soon'))+
     (later.length?block('股利試算・之後才除息',note(`${+month.slice(5)%12+1} 月起才除息，每檔只列最近一次。日期與金額可能變動，以公告為準。`)+simRows(later,'later')+
-      line('<b>兩組合計</b>',`<b class="big" id="simTotal">${yuan(simSum([...now,...later]))}</b>`)):'')+
+      line('<b>兩組合計</b>',`<b class="big" id="simTotal">${yuan(simSum([...now,...later]))}</b>`)+
+      line('市值合計（依收盤價）',`<b id="simWorth">${yuan(simWorth([...now,...later]))}</b>`)):'')+
     compareBlock();
 }
 // 填過的每檔股票：近一年每次配息、除息前一天收盤價、殖利率
@@ -1386,11 +1396,14 @@ function editRecord(list,id,preset){
 document.addEventListener('input',e=>{
   const c=e.target.dataset?.sim;if(!c)return;
   const rows=[...document.querySelectorAll('.sim')], row=rows.find(x=>x.dataset.code===c), get=k=>row.querySelector(`[data-part="${k}"]`).value;
-  sim[c]={lots:get('lots'),odd:get('odd')};
+  sim[c]={lots:get('lots'),odd:get('odd')};saveSim();
   const worth=x=>simShares(x.dataset.code,num(x.dataset.now))*num(x.dataset.per);
   if(row.dataset.per)row.querySelector('[data-out]').innerHTML=yuan(worth(row));
+  const market=x=>simShares(x.dataset.code,num(x.dataset.now))*num(x.dataset.close);
+  if(num(row.dataset.close))row.querySelector('[data-worth]').innerHTML=yuan(market(row));
   document.querySelectorAll('[data-simsum]').forEach(b=>b.innerHTML=yuan(sum(rows.filter(x=>x.dataset.group===b.dataset.simsum),worth)));
   if($('#simTotal'))$('#simTotal').innerHTML=yuan(sum(rows,worth));
+  if($('#simWorth'))$('#simWorth').innerHTML=yuan(sum(rows,market));
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
