@@ -240,6 +240,7 @@ html{touch-action:pan-x pan-y}
 #form label[hidden]{display:none}
 .divs th,.divs td{white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:3px;padding-right:3px}.divs th{white-space:normal;word-break:keep-all}.scroll{overflow-x:auto}
 .simrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}.simrow label{font-size:13px;color:var(--sub)}
+.mark{display:inline-block;font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:6px;background:#fdf0dc;color:#a35f00;vertical-align:middle}.mark.sure{background:var(--soft);color:var(--main)}
 </style>
 </head>
 <body>
@@ -838,25 +839,52 @@ function pastDividends(c,known){
   known.filter(e=>e.stockCode===c&&e.exDate&&e.exDate<=t).forEach(e=>map.set(e.exDate,{d:e.exDate,v:e.perShare??map.get(e.exDate)?.v??null,p:map.get(e.exDate)?.p||0}));
   return [...map.values()].sort((a,b)=>a.d.localeCompare(b.d));
 }
+// 依某次除息之前的紀錄推估下一次：日期＝上次除息日＋配息間隔、金額＝上次每股股利；after 之前的會往後跳
+function guessNext(past,after=''){
+  const last=past[past.length-1], paid=past.filter(x=>x.v!=null).pop(), n=last?timesPerYear(past.map(x=>x.d),last.d):0;
+  if(!n)return null;
+  const [y,m,d]=last.d.split('-').map(Number), step=12/n;
+  const at=k=>{const end=+ymd(y,m+step*k+1,0).slice(8);return ymd(y,m+step*k,Math.min(d,end))};
+  let k=1;while(at(k)<=after)k++;
+  return {d:at(k),v:paid?.v??null};
+}
 // 每檔下一次除息：有公告用公告；沒公告就用上次除息日加配息間隔、上次金額推估，並標明推估
 function nextDividends(){
   const t=today(), known=events(), codes=[...new Set(db.trades.map(x=>x.stockCode).filter(Boolean))].sort();
   return codes.map(c=>{
-    const past=pastDividends(c,known), last=past[past.length-1], lastPaid=past.filter(x=>x.v!=null).pop();
+    const past=pastDividends(c,known), lastPaid=past.filter(x=>x.v!=null).pop();
     const e=known.find(e=>e.stockCode===c&&e.exDate>t);
     if(e)return {c,d:e.exDate,pay:e.payDate,v:e.perShare??lastPaid?.v??null,sure:e.perShare!=null,dated:true};
-    const n=last?timesPerYear(past.map(x=>x.d),last.d):0;
-    if(!n)return null;
-    const [y,m,d]=last.d.split('-').map(Number), step=12/n;
-    const at=k=>{const end=+ymd(y,m+step*k+1,0).slice(8);return ymd(y,m+step*k,Math.min(d,end))};
-    let k=1;while(at(k)<=t)k++;
-    return {c,d:at(k),v:lastPaid?.v??null,sure:false,dated:false};
+    const g=guessNext(past,t);
+    return g&&{c,d:g.d,v:g.v,sure:false,dated:false};
   }).filter(Boolean).sort((a,b)=>a.d.localeCompare(b.d));
+}
+// 推估與實際比較：每次的推估只用該次除息之前的紀錄重算，不受後來公告影響，所以每台裝置結果相同，也不必另外存檔
+function compareBlock(){
+  const t=today(), from=ymd(+t.slice(0,4)-1,+t.slice(5,7),+t.slice(8)), known=events(), next=nextDividends(), month=next[0]?.d.slice(0,7);
+  const codes=[...new Set(db.trades.map(x=>x.stockCode).filter(Boolean))], rows=[];
+  codes.forEach(c=>{
+    const past=pastDividends(c,known);
+    past.forEach((x,i)=>{if(x.d>from){const g=guessNext(past.slice(0,i));if(g&&g.v!=null)rows.push({c,d:x.d,gd:g.d,g:g.v,v:x.v})}});
+    const n=next.find(x=>x.c===c), g=n&&guessNext(past);
+    if(n&&g&&g.v!=null&&(n.sure||n.d.startsWith(month)))rows.push({c,d:n.d,gd:g.d,g:g.v,v:n.sure?n.v:null,wait:!n.sure,dated:n.dated});
+  });
+  rows.sort((a,b)=>b.d.localeCompare(a.d)||a.c.localeCompare(b.c));
+  if(!rows.length)return '';
+  const diff=(v,unit='')=>`<span style="color:${v>0?'var(--up,#c0392b)':v<0?'var(--down,#1f7a43)':'inherit'}">${v>0?'+':v<0?'−':''}${price(Math.abs(v))==='-'?'0':price(Math.abs(v))}${unit}</span>`;
+  return fold('compare','推估與實際比較',`<span class="label">${rows.filter(x=>!x.wait).length} 筆可比較</span>`,
+    note('推估＝上次配息日加間隔、上次每股金額；實際＝公告。差＝實際－推估，下方小字是依當時持股換算的金額。')+
+    `<div class="scroll"><table class="cmp divs"><thead><tr><th>股票</th><th>除息日</th><th>推估</th><th>實際</th><th>差</th></tr></thead><tbody>${
+      rows.map(x=>{const v=x.v==null?null:+(x.v-x.g).toFixed(4), n=heldAll(x.c,x.d);
+        return `<tr><td>${esc(x.c)}</td><td>${x.wait&&!x.dated?'待公告':esc(x.d.slice(2))}<div class="label">推估 ${esc(x.gd.slice(2))}</div></td><td>${price(x.g)}</td><td>${x.v==null?(x.wait?'待公告':'待確認'):price(x.v)}</td><td>${v==null?'—':diff(v)+`<div class="label">${(v/x.g*100).toFixed(0)}%${n&&v?'・'+fmt(n*v)+' 元':''}</div>`}</td></tr>`}).join('')
+    }</tbody></table></div>`);
 }
 // 試算用的張數與零股，只在畫面上算，不存檔；沒改過的用目前持股
 const sim={};
 const simShares=(c,now)=>sim[c]?num(sim[c].lots)*1000+num(sim[c].odd):now;
 const heldAll=(c,d)=>sum(db.accounts.slice(0,4),a=>Math.max(0,heldBefore(a.id,c,d)));
+// 實際＝已公告（綠）；推估（橘）
+const mark=sure=>`<span class="mark ${sure?'sure':''}">${sure?'實際':'推估'}</span>`;
 function nextBlock(){
   const all=nextDividends(), month=all[0]?.d.slice(0,7), list=all.filter(x=>x.d.startsWith(month));
   const head='<h2>即將除息</h2>';
@@ -864,17 +892,18 @@ function nextBlock(){
   const now=list.map(x=>({...x,n:heldAll(x.c,x.d)}));
   const each=db.accounts.slice(0,4).map((a,i)=>[i,sum(now,x=>Math.max(0,heldBefore(a.id,x.c,x.d))*num(x.v))]).filter(x=>x[1]>0);
   return head+note(`只列最近的 ${+month.slice(0,4)} 年 ${+month.slice(5)} 月（依除息日）。除息日前一個交易日以前買進才領得到。`)+
-    block('目前持股可領股利',`<div class="big">約 ${yuan(sum(each,x=>x[1]))}</div>`+
+    block('目前持股可領股利',`<div class="big">${now.every(x=>x.sure)?'':'約 '}${yuan(sum(each,x=>x[1]))} ${mark(now.every(x=>x.sure))}</div>`+
       (each.length>1?each.map(([i,v])=>line(dot(i)+esc(accName(i)),yuan(v))).join(''):'')+
-      now.map(x=>line(`${esc(x.c+' '+stockName(x.c))}<div class="label">${x.n?lotText(x.n):'尚未持有'} × ${x.v==null?'待確認':price(x.v)+' 元'}</div>`,x.v==null?'—':yuan(x.n*x.v))).join('')+
-      note('未扣補充保費與匯費'))+
+      now.map(x=>line(`${esc(x.c+' '+stockName(x.c))} ${mark(x.sure)}<div class="label">除息日 ${esc(x.d.slice(5))}（${x.dated?'實際':'推估'}）</div><div class="label">${x.n?lotText(x.n):'尚未持有'} × 每股 ${x.v==null?'待確認':`${price(x.v)} 元（${x.sure?'實際':'推估'}）`}</div>`,x.v==null?'—':yuan(x.n*x.v))).join('')+
+      note('實際＝已公告；推估＝還沒公告，依上次配息估算。金額未扣補充保費與匯費。'))+
     block('股利試算',note('輸入想持有的總張數與零股，立即算出這次可領多少；先帶入目前持股，不會存成買賣紀錄。')+
       now.map(x=>{const n=simShares(x.c,x.n), v=sim[x.c]||{lots:Math.floor(x.n/1000)||'',odd:+(x.n%1000).toFixed(4)||''};
         const box=(k,text)=>`<label>${text}<input type="number" min="0" step="1" inputmode="numeric" placeholder="0" data-sim="${esc(x.c)}" data-part="${k}" value="${esc(v[k])}"></label>`;
         return `<div class="hold sim" data-code="${esc(x.c)}" data-now="${x.n}" data-per="${x.v??''}"><div class="head"><span>${esc(x.c+' '+stockName(x.c))}</span><span class="big" data-out>${x.v==null?'—':yuan(n*x.v)}</span></div>`+
-          note(`除息日 ${x.dated?esc(x.d):'約 '+esc(x.d)+'（推估）'}・每股 ${x.v==null?'待確認':price(x.v)+' 元'}${x.sure?'':x.v==null?'':'（依上次推估）'}${x.pay?'・發放日 '+esc(x.pay):''}`)+
+          note(`除息日 ${esc(x.d)}（${x.dated?'實際':'推估'}）・每股 ${x.v==null?'待確認':`${price(x.v)} 元（${x.sure?'實際':'推估'}）`}${x.pay?'・發放日 '+esc(x.pay):''}`)+
           `<div class="simrow">${box('lots','張數')}${box('odd','零股')}</div></div>`}).join('')+
-      line('<b>試算合計</b>',`<b class="big" id="simTotal">${yuan(sum(now,x=>simShares(x.c,x.n)*num(x.v)))}</b>`));
+      line('<b>試算合計</b>',`<b class="big" id="simTotal">${yuan(sum(now,x=>simShares(x.c,x.n)*num(x.v)))}</b>`))+
+    compareBlock();
 }
 // 填過的每檔股票：近一年每次配息、除息前一天收盤價、殖利率
 function historyBlock(){
