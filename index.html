@@ -309,7 +309,13 @@ function save(auto){
 }
 
 /* ---- 計算 ---- */
-const rate=()=>{const h=db.rateAdjustments.filter(r=>r.date&&r.date<=today()).sort((a,b)=>a.date.localeCompare(b.date)).pop();return h?num(h.rate):num(db.loan.annualRate)};
+const lastAdjust=(d,ok=()=>true)=>db.rateAdjustments.filter(r=>r.date&&r.date<=d&&ok(r)).sort((a,b)=>a.date.localeCompare(b.date)).pop();
+const rateAt=d=>{const h=lastAdjust(d);return h?num(h.rate):num(db.loan.annualRate)};
+const rate=()=>rateAt(today());
+// 某一天適用的每月還款：利率調整紀錄有填新金額就用最近一次的，沒填沿用之前的
+const payAt=d=>{const h=lastAdjust(d,r=>num(r.payment)>0);return h?num(h.payment):num(db.loan.monthlyPayment)};
+// 最近一次利率調整還沒填新的每月還款
+const payStale=d=>{const h=lastAdjust(d);return !!h&&!(num(h.payment)>0)};
 const accName=i=>db.accounts[i]?.name||WHO[i];
 const accTitle=accName;
 // 紀錄裡存「我／老婆／小孩一／小孩二」，畫面上一律顯示戶名
@@ -536,10 +542,9 @@ function firstDays(due){
 }
 // empty＝假設貸款帳戶沒有存款，全額計息；第一期不滿一個月按天數（一年 365 天）計息
 function paymentGuess(due,empty){
-  const h=db.rateAdjustments.filter(r=>r.date&&r.date<=due).sort((a,b)=>a.date.localeCompare(b.date)).pop();
-  const r=h?num(h.rate):num(db.loan.annualRate);
+  const r=rateAt(due);
   const days=firstDays(due), interest=Math.round(Math.max(0,left()-(empty?0:Math.max(0,loanCash().bal)))*r/100*(days?days/365:1/12));
-  return {principal:Math.max(0,num(db.loan.monthlyPayment)-interest),interest};
+  return {principal:Math.max(0,payAt(due)-interest),interest};
 }
 // 扣款日到了就用估算值自動記一筆（標記 auto）；手動改過的不再動
 function syncPayments(){
@@ -668,7 +673,7 @@ function home(s){
   if(lc.fees)alloc.push(['貸款帳戶支出',lc.fees,'#b9c2bb']);
   alloc.push(['貸款帳戶餘額（抵利）',off,COLORS[4]]);
   const rest=amount+extra-sum(alloc,a=>a[1]);
-  const avg=yearlyByHolding(0)/12, pay=num(l.monthlyPayment), due=nextDebit(), withCash=paymentGuess(due), noCash=paymentGuess(due,true), first=firstDays(due);
+  const avg=yearlyByHolding(0)/12, due=nextDebit(), pay=payAt(due), withCash=paymentGuess(due), noCash=paymentGuess(due,true), first=firstDays(due);
   const split=g=>`利息 ${fmt(g.interest)}＋本金 ${fmt(g.principal)}`;
   return [`<h2>總覽</h2>`+monthBlock()+
   (neg.length?`<div class="notice">可用現金為負數：${esc(neg.join('、'))}，請檢查轉帳或買進紀錄。</div>`:'')+
@@ -697,10 +702,10 @@ function home(s){
     (Math.round(rest)?line('轉到其他地方',yuan(rest)):'')+(extra?note(`其中 ${fmt(extra)} 元是後來存入貸款帳戶的錢（含股利）。`):'')),
   block('股利還款覆蓋率',
     line(`月平均股利 ${mark(false)}`,yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
-    line(`每月還款${first?` <span class="tag">首期 ${first} 天</span>`:''}<div class="label">目前帳戶有存款：${split(withCash)}</div>`,yuan(pay))+
-    line(`<span class="label">帳戶沒有存款時</span><div class="label">${split(noCash)}</div>`,`<span class="label">${fmt(noCash.interest+noCash.principal)} 元</span>`)+bar([[100,COLORS[4]]])+
+    line(`每月還款${first?` <span class="tag">首期 ${first} 天</span>`:''}<div class="label">利率 ${rateAt(due)}%，下次可能調整 ${nextAdjust()}</div><div class="label">${split(withCash)}</div><div class="label">帳戶沒有存款時：${split(noCash)}，總額相同</div>`,yuan(pay))+
+    (payStale(due)?'<div class="notice">利率已調整，請在利率調整紀錄填寫新的每月還款。</div>':'')+bar([[100,COLORS[4]]])+
     `<div class="stats">${stat2('覆蓋率',avg?pctText(avg,pay):'—')}${stat2('每月差額',avg?yuan(avg-pay):'—')}</div>`+
-    note(`股利用目前持股 × 近一年每次配息 ÷ 12 推估，僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款以每月金額固定、下次扣款日 ${esc(due)} 估算${first?`；首期不滿一個月，利息從撥款日起按 ${first} 天計算，下一期起恢復整月`:''}，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
+    note(`股利用目前持股 × 近一年每次配息 ÷ 12 推估，僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款依下次扣款日 ${esc(due)} 估算，利率沒調整時每月金額相同${first?`；首期不滿一個月，利息從撥款日起按 ${first} 天計算，下一期起恢復整月`:''}，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`))];
 }
 function spending(){
   // 從貸款帳戶固定扣款的項目不列在這裡（紀錄保留，仍會從貸款帳戶餘額扣除）
@@ -727,13 +732,13 @@ function loanSection(){
   return `<h2>貸款總帳<button class="alt" data-loan="1">編輯貸款數字</button></h2>
   <div class="card"><div class="stats">
     ${stat2('撥款金額',yuan(num(l.loanAmount)))}${stat2('撥款日期',esc(l.loanDate)||'未填')}${stat2('目前利率（年）',rateText()+'%')}${stat2('下次調整日期',nextAdjust())}
-    ${stat2('每月還款',yuan(num(l.monthlyPayment)))}${stat2('每月扣款日','10 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
+    ${stat2('每月還款',yuan(payAt(nextDebit())))}${stat2('每月扣款日','10 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
     ${stat2('已付利息',yuan(interestTotal()))}${stat2('剩餘貸款',yuan(left()))}${stat2('貸款帳戶餘額（抵利）',yuan(loanCash().bal))}${stat2('每月約省利息',yuan(saving()))}
   </div></div>`+
   paymentBlock()+
   block('利率調整紀錄',
     note('每年 2、5、8、11 月 20 日調整')+
-    (byDate(db.rateAdjustments).map(r=>item(`${esc(r.rate)}%`,esc(r.date)+(r.note?'・'+esc(r.note):''),ops('rateAdjustments',r.id))).join('')||empty('尚無調整紀錄')),
+    (byDate(db.rateAdjustments).map(r=>item(`${esc(r.rate)}%`,esc(r.date)+(num(r.payment)>0?`・每月還款 ${fmt(num(r.payment))} 元`:'・每月還款未填，沿用之前的金額')+(r.note?'・'+esc(r.note):''),ops('rateAdjustments',r.id))).join('')||empty('尚無調整紀錄')),
     addBtn('rateAdjustments','新增利率調整'));
 }
 // 移動平均法算買進均價
@@ -815,7 +820,7 @@ function accountSection(s){
   return `<h2><span>股票帳戶<small>點選帳戶展開明細</small></span></h2>${s.map(accountCard).join('')}`;
 }
 function dividendSection(s){
-  const y=yearly(), list=events(), pay=num(db.loan.monthlyPayment), [yy,mm]=today().split('-').map(Number);
+  const y=yearly(), list=events(), [yy,mm]=today().split('-').map(Number);
   const months=Array.from({length:12},(_,k)=>ymd(yy,mm+k,1).slice(0,7)).map(m=>{
     const ev=list.filter(e=>String(e.exDate).startsWith(m)&&e.perShare!=null).map(e=>({...e,total:sum(s.map((_,i)=>estimate(e,i)||0),v=>v)})).filter(e=>e.total);
     return {m,ev,total:sum(ev,e=>e.total)};
@@ -1174,7 +1179,7 @@ function monthBlock(){
   const pending=pendingDividends().length, [state,help,warn]=backupState();
   const cell=(label,value,sub,cls='box')=>`<div class="${cls}"><div class="label">${label}</div><div class="big">${value}</div>${note(sub)}</div>`;
   return block('本月重點',(linkError?`<div class="notice">${esc(linkError)}</div>`:'')+
-    `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・${fmt(num(db.loan.monthlyPayment))} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${warn?cell('資料備份',state,esc(help),'box own'):''}</div>`);
+    `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・${fmt(payAt(nextDebit()))} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${warn?cell('資料備份',state,esc(help),'box own'):''}</div>`);
 }
 addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
 
@@ -1264,8 +1269,8 @@ const FORMS={
   dividends:[['date','日期','date',null,1],['stockCode','股票代號','list',codes,1],['gross','應發股利（未扣費用）','number'],['ratio','股利利息占比%','number'],['nhi','補充保費（自動試算）','number'],['wire','匯費','pick',usedWires],['amount','實際入帳金額','number',null,1],['note','備註','text']],
   dividendOverrides:[['stockCode','股票代號','list',codes,1],['exDate','除息日','date'],['perShare','每股配息（未公告留空）','number']],
   loanPayments:[['due','扣款日','date',null,1],['principal','本金（照銀行明細）','number',null,1],['interest','利息（照銀行明細）','number',null,1],['note','備註','text']],
-  rateAdjustments:[['date','日期','date',null,1],['rate','年利率 %','number',null,1],['note','備註','text']],
-  loan:[['loanAmount','撥款金額','number'],['loanDate','撥款日期','date'],['annualRate','初始年利率 %','number'],['monthlyPayment','每月還款','number'],['principalRepaid','已還本金（不含每期紀錄）','number'],['interestPaid','已付利息（不含每期紀錄）','number']],
+  rateAdjustments:[['date','日期','date',null,1],['rate','年利率 %','number',null,1],['payment','調整後每月還款','number'],['note','備註','text']],
+  loan:[['loanAmount','撥款金額','number'],['loanDate','撥款日期','date'],['annualRate','初始年利率 %','number'],['monthlyPayment','初始每月還款','number'],['principalRepaid','已還本金（不含每期紀錄）','number'],['interestPaid','已付利息（不含每期紀錄）','number']],
   price:[['price','現價','number',null,1]],
   account:[['name','戶名','text',null,1]]
 };
