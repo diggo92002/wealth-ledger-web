@@ -959,13 +959,13 @@ function nextBlock(){
     compareBlock();
 }
 // 單次殖利率提醒：依月配、季配各設一個百分比，低於就用紅字；只存在這台裝置
-const YMIN='貸款統計-殖利率提醒', YKIND={12:['m','月配'],4:['q','季配']};
+const YMIN='貸款統計-殖利率提醒', YKIND={12:['m','月配'],4:['q','季配']}, YLIST=[YKIND[12],YKIND[4]];
 const yieldMin=()=>{try{return JSON.parse(store.get(YMIN))||{}}catch{return {}}};
 // 用畫面上的兩位小數比較，剛好等於設定值不算低於
 const lowYield=(y,times)=>{const v=num(yieldMin()[YKIND[times]?.[0]]);return v>0&&+y.toFixed(2)<v};
 function yieldForm(){
   const f=$('#form'), v=yieldMin();
-  f.innerHTML='<h2 style="margin-top:0">單次殖利率提醒</h2>'+Object.values(YKIND).map(([k,t])=>
+  f.innerHTML='<h2 style="margin-top:0">單次殖利率提醒</h2>'+YLIST.map(([k,t])=>
     `<label>${t}：單次低於（%）<input name="${k}" type="number" step="any" min="0" inputmode="decimal" placeholder="不提醒" value="${num(v[k])||''}"></label>`).join('')+
     '<p class="label" style="grid-column:1/-1">低於設定值的單次殖利率會顯示紅字；留空就不提醒。設定只存在這台裝置。</p>'+
     '<div class="actions"><button type="button" class="alt" id="cancel">取消</button><button>儲存</button></div>';
@@ -978,7 +978,7 @@ function historyBlock(){
   const t=today(), from=ymd(+t.slice(0,4)-1,+t.slice(5,7),+t.slice(8));
   const codes=[...ownCodes()].sort();
   const known=events();
-  const min=yieldMin(), rule=Object.values(YKIND).filter(([k])=>num(min[k])).map(([k,t])=>`${t} ${num(min[k])}%`).join('、');
+  const min=yieldMin(), rule=YLIST.filter(([k])=>num(min[k])).map(([k,t])=>`${t} ${num(min[k])}%`).join('、');
   return `<h2>近一年歷史股利・${esc(accName(person()))}<button class="alt" data-ymin="1">${rule?'修改':'設定'}殖利率提醒</button></h2>`+
     (rule?note(`<span class="low">紅字</span>＝單次低於：${rule}`):'')+
     note('殖利率＝每股股利÷除息前收盤價；年化＝單次×一年配息次數，為估算值')+(codes.length?'':`<div class="card">${empty(esc(accName(person()))+' 尚未填過股票')}</div>`)+
