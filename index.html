@@ -244,6 +244,24 @@ html{touch-action:pan-x pan-y}
 .who{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.who button{background:var(--card);border:1px solid var(--line);color:var(--main);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:normal}.who button.on{background:var(--main);border-color:var(--main);color:#fff;font-weight:bold}
 .simclose{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-top:6px}
 .mark{display:inline-block;font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:6px;background:#fdf0dc;color:#a35f00;vertical-align:middle}.mark.sure{background:var(--soft);color:var(--main)}
+/* ---- 2026-12-30 試用版：存摺式表格、長條、說明收合 ---- */
+table.ledger{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:15px}
+table.ledger th{font-size:13px;font-weight:normal;color:var(--sub);text-align:left;padding:6px 8px;border-bottom:2px solid var(--main);white-space:nowrap}
+table.ledger td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.ledger .n{text-align:right;white-space:nowrap}
+table.ledger tr.sum td{border-bottom:0;border-top:2px solid var(--main);background:var(--soft)}
+table.ledger td .label{font-size:12px;line-height:1.4;margin-top:2px}
+table.holds td:first-child{min-width:5.5em}
+.mini{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:6px;min-width:56px;overflow:hidden}.mini i{display:block;height:100%}
+.cover{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
+.cover .pct{font-size:52px;line-height:1;font-weight:800;letter-spacing:-1px;color:var(--warn)}.cover .pct.up{color:var(--main)}
+.meter{margin:12px 0}.meter .mhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.meter .track{height:14px;border-radius:7px;background:var(--line);margin-top:6px;overflow:hidden}.meter .track i{display:block;height:100%;border-radius:7px}
+details.help{margin:10px 0 2px}details.help>summary{display:inline-block;cursor:pointer;list-style:none;font-size:13px;color:var(--main);background:var(--soft);border-radius:999px;padding:3px 12px}
+details.help>summary::-webkit-details-marker{display:none}details.help>summary::before{content:'＋ '}details.help[open]>summary::before{content:'－ '}
+details.help>.label,details.help>.chips{margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:36px;font-size:14px;padding:4px 12px}
+.demo-bar{background:var(--warn);color:#fff;text-align:center;font-size:14px;padding:6px 12px}
 </style>
 </head>
 <body>
@@ -262,6 +280,7 @@ html{touch-action:pan-x pan-y}
 <dialog id="dlg"><form id="form" method="dialog"></form></dialog>
 <div id="toast"></div>
 <script>
+const DEMO_DATA=null;
 'use strict';
 const KEY='貸款統計-資料', DIRTY='貸款統計-未匯出';
 const WHO=['我','老婆','小孩一','小孩二'];
@@ -297,7 +316,9 @@ function dueIn(y,m){const d=new Date(Date.UTC(y,m-1,1)),Y=d.getUTCFullYear(),M=d
 function nextDebit(){const t=today();let [y,m]=t.split('-').map(Number);return t<=dueIn(y,m)?dueIn(y,m):dueIn(y,m+1)}
 function nextAdjust(){const t=today(),y=+t.slice(0,4),d=adjustDay();return [y,y+1].flatMap(a=>adjustMonths().map(m=>{const last=new Date(Date.UTC(a,m,0)).getUTCDate();return ymd(a,m,Math.min(d,last))})).find(x=>x>=t)}
 function toast(msg,ms=3000){const e=$('#toast');e.textContent=msg;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms)}
-const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}};
+// 試用版：網址加 ?demo 用示範資料，只存在記憶體，不讀寫這台裝置的資料、不同步
+const DEMO=false, mem={};
+const store=DEMO?{get:k=>k in mem?mem[k]:null,set:(k,v)=>{mem[k]=String(v);return true}}:{get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}};
 
 /* ---- 資料 ---- */
 const LISTS=['accounts','announcements','dividendOverrides','dividends','fees','loanPayments','prices','rateAdjustments','trades','transfers'];
@@ -644,7 +665,12 @@ const yuan=v=>`<span class="${Math.round(v)<0?'neg':''}">${fmt(v)}<small>元</sm
 const pl=v=>`<span class="${Math.round(v)>0?'up':Math.round(v)<0?'down':'zero'}">${Math.round(v)>0?'+':''}${fmt(v)}<small>元</small></span>`;
 const stat2=(label,value,cls='')=>`<div class="${cls}"><div class="label">${label}</div><div class="big">${value}</div></div>`;
 const line=(k,v)=>`<div class="item"><span>${k}</span><span class="right">${v}</span></div>`;
-const note=t=>`<div class="label">${t}</div>`;
+// 說明文字：短的直接顯示；超過 40 字的收進可點開的「說明」，畫面只留數字
+const note=t=>String(t).replace(/<[^>]*>/g,'').length>40?`<details class="help"><summary>說明</summary><div class="label">${t}</div></details>`:`<div class="label">${t}</div>`;
+// 表格：rows 每列是陣列；num 欄靠右對齊
+const table=(head,rows,cls='')=>`<div class="scroll"><table class="ledger ${cls}"><thead><tr>${head.map((h,k)=>`<th${k?' class="n"':''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr${r.cls?` class="${r.cls}"`:''}>${r.map((c,k)=>`<td${k?' class="n"':''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+// 小比例條：放在表格格子裡
+const mini=(pct,color=COLORS[0],over=false)=>`<span class="mini"><i style="width:${Math.max(0,Math.min(100,pct))}%;background:${over?'var(--bad)':color}"></i></span>`;
 const bar=parts=>`<div class="bar2">${parts.map(([v,c])=>`<i style="width:${Math.max(0,Math.min(100,v))}%;background:${c}"></i>`).join('')}</div>`;
 const dot=i=>`<span class="dot" style="background:${COLORS[i]}"></span>`;
 const tag=t=>`<span class="tag">${t}</span>`;
@@ -689,8 +715,10 @@ function offsetTable(){
   const due=nextDebit(), pay=empty=>paymentGuess(due,{month:true,empty}).total, without=pay(true), withIt=pay(false);
   const base=n=>`<div class="label">以 ${fmt(Math.max(0,n))} 元計息</div>`;
   const row=(name,m)=>`<tr><td>${name}</td><td>${fmt(m)} 元</td><td>${fmt(m*12)} 元</td></tr>`;
+  const fee=sum(db.fees.filter(f=>f.fundSource==='貸款帳戶支出'&&String(f.note).includes('每年')),f=>num(f.amount));
   return `<table class="cmp"><thead><tr><th>還款估算</th><th>每月</th><th>一年</th></tr></thead><tbody>${
-    row('沒有存款時'+base(left()),without)}${row('目前（存款抵減後）'+base(left()-Math.max(0,loanCash().bal)),withIt)}${row('<b>少繳金額</b>',without-withIt)}</tbody></table>`;
+    row('沒有存款時'+base(left()),without)}${row('目前（存款抵減後）'+base(left()-Math.max(0,loanCash().bal)),withIt)}${row('<b>少繳金額</b>',without-withIt)}${
+    fee?`<tr><td>每年固定支出</td><td>—</td><td>${fmt(fee)} 元</td></tr>`:''}<tr class="sum"><td><b>一年總扣款</b></td><td>—</td><td><b>${fmt(withIt*12+fee)} 元</b></td></tr></tbody></table>`;
 }
 /* ---- 各區塊 ---- */
 function home(s){
@@ -724,26 +752,27 @@ function home(s){
     <div class="card">${stat2('帳面賺賠',pl(gain))}${note(`已扣預估賣出成本 ${fmt(sum(s,x=>x.exit))} 元・淨投入合計 ${fmt(sum(s,x=>x.principal))} 元`)}</div>
   </div>`+
   block('可用現金',
-    note('記一筆買進就扣掉成交金額和手續費；賣出加回（扣手續費與交易稅：ETF 0.1%、股票 0.3% 估算）；股利和轉帳也自動加減。')+
-    s.map((x,i)=>buyRow(dot(i)+esc(accName(i)),`投入與轉入 ${fmt(x.tin)}－轉出 ${fmt(x.tout)}－買進 ${fmt(x.buy)}＋賣出 ${fmt(x.sell)}＋已領股利 ${fmt(x.div)}${x.returned?`－回貸款帳戶 ${fmt(x.returned)}`:''}${x.draft?`（另有 ${x.draft} 筆預備紀錄未填，未計入）`:''}${x.waiting?`・其中待轉出 ${fmt(x.waiting)}`:''}`,`<span class="big">${yuan(x.cash)}</span>`)).join('')+
-    line('<b>可用現金合計</b>',`<span class="big">${yuan(cash)}</span>`))+
+    table(['帳戶','淨投入','買賣','股利','可用現金'],s.map((x,i)=>[
+      dot(i)+esc(accName(i))+(x.draft?`<div class="label">${x.draft} 筆預備未計</div>`:'')+(x.waiting?`<div class="label">待轉出 ${fmt(x.waiting)}</div>`:''),
+      fmt(x.tin-x.tout),fmt(x.sell-x.buy),fmt(x.div-x.returned),`<b>${yuan(x.cash)}</b>`]).concat([Object.assign(['<b>合計</b>','','','',`<b>${yuan(cash)}</b>`],{cls:'sum'})]))+
+    note('記一筆買進就扣掉成交金額和手續費；賣出加回（扣手續費與交易稅：ETF 0.1%、股票 0.3% 估算）；股利和轉帳也自動加減。股利欄已扣回貸款帳戶的部分。'))+
   ``,
   spending()+
-  block('貸款帳戶（抵利）',note('帳戶裡的存款可抵減貸款，抵減的部分不計利息。')+
+  block('貸款帳戶（抵利）',
     `<div class="stats">${stat2('帳戶餘額',yuan(off))}${stat2('需計息的貸款',yuan(Math.max(0,left()-Math.max(0,off))))}${stat2('每月約省利息',yuan(saving()))}</div>`+
     offsetTable()+
     (lc.undated.length?note(`另有 ${lc.undated.length} 筆貸款帳戶支出（${fmt(sum(lc.undated,f=>num(f.amount)))} 元）沒填日期或還沒到，先不扣。`):'')+
-    yearlyDebit()+
-    note(`還款含本金與利息，依年利率 ${rateAt(nextDebit())}% 估算；一年以每月金額 × 12 計。`)+
-    note('存錢進這個帳戶後，請按「新增轉帳」，「轉到哪裡」選「貸款帳戶」，餘額與利息才會更新。'),
+    note(`帳戶裡的存款可抵減貸款，抵減的部分不計利息。還款含本金與利息，依年利率 ${rateAt(nextDebit())}% 估算；一年以每月金額 × 12 計。存錢進這個帳戶後，請按「新增轉帳」，「轉到哪裡」選「貸款帳戶」。`),
     addBtn('transfers','新增轉帳')),
   block('股利還款覆蓋率',
-    line(`月平均股利 ${mark(false)}`,yuan(avg))+bar([[pay?avg/pay*100:0,COLORS[0]]])+
-    line(`下個月股利（${+coming.month.slice(5)} 月） ${coming.rows.length?mark(comingSure):''}${coming.rows.map(x=>`<div class="label">${esc(x.c)}・除息 ${esc(x.d.slice(5))}（${x.dated?'實際':'推估'}）・${x.v==null?'金額待確認':`${fmt(x.n*x.v)} 元（${x.sure?'實際':'推估'}）`}</div>`).join('')||'<div class="label">下個月沒有持股除息</div>'}`,yuan(comingSum))+bar([[pay?comingSum/pay*100:0,COLORS[0]]])+
-    line(`每月還款 ${tag('預計')}<div class="label">利率 ${rateAt(due)}%，下次可能調整 ${nextAdjust()}</div><div class="label">帳戶沒有存款時：${fmt(noCash)} 元</div>${first?`<div class="label">首期 ${esc(due.slice(5))} 只計 ${first} 天利息：${fmt(paymentGuess(due).total)} 元</div>`:''}`,yuan(pay))+
-    (payStale(due)?'<div class="notice">利率已調整，請在利率調整紀錄填寫新的每月還款。</div>':'')+bar([[100,COLORS[4]]])+
-    `<div class="stats">${stat2('覆蓋率',avg?pctText(avg,pay):'—')}${stat2('每月差額',avg?yuan(avg-pay):'—')}</div>`+
-    note(`月平均股利用目前持股 × 近一年每次配息 ÷ 12 推估；下個月股利依除息日月份計算，已公告用公告金額，未公告依上次配息推估，實際入帳通常更晚。覆蓋率與每月差額用月平均股利計算。僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款已扣掉存款省下的利息，存款減少時每月扣款會增加，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`)),allocCard];
+    `<div class="cover"><div class="pct ${avg>=pay?'up':''}">${avg?pctText(avg,pay):'—'}</div><div class="label">月平均股利 ÷ 每月還款 ${mark(false)}</div></div>`+
+    (()=>{const top=Math.max(avg,comingSum,pay,1),row=(name,v,c,extra='')=>`<div class="meter"><div class="mhead"><span>${name}</span><b>${fmt(v)}<small>元</small></b></div><div class="track"><i style="width:${v/top*100}%;background:${c}"></i></div>${extra}</div>`;
+      return row('月平均股利',avg,COLORS[0])+
+        row(`下個月股利（${+coming.month.slice(5)} 月）${coming.rows.length?' '+mark(comingSure):''}`,comingSum,COLORS[1],coming.rows.length?`<div class="label">${coming.rows.map(x=>`${esc(x.c)} ${esc(x.d.slice(5))}${x.v==null?' 待確認':''}`).join('、')}</div>`:'')+
+        row(`每月還款 ${tag('預計')}`,pay,COLORS[4],`<div class="label">利率 ${rateAt(due)}%・下次調整 ${nextAdjust().slice(5)}${first?`・首期 ${fmt(paymentGuess(due).total)} 元`:''}</div>`)})()+
+    (payStale(due)?'<div class="notice">利率已調整，請在利率調整紀錄填寫新的每月還款。</div>':'')+
+    table(['','每月','一年'],[['股利 − 還款',avg?pl(avg-pay):'—',avg?pl((avg-pay)*12):'—'],['沒有存款時的還款',fmt(noCash),fmt(noCash*12)]])+
+    note(`月平均股利用目前持股 × 近一年每次配息 ÷ 12 推估；下個月股利依除息日月份計算，已公告用公告金額，未公告依上次配息推估，實際入帳通常更晚。僅計 ${esc(accName(0))} 的帳戶，未扣匯費與補充保費。還款已扣掉存款省下的利息，實際以銀行明細為準。累計已領股利 ${fmt(s[0]?.div||0)} 元。`)),allocCard];
 }
 function spending(){
   // 從貸款帳戶固定扣款的項目不列在這裡（紀錄保留，仍會從貸款帳戶餘額扣除）
@@ -814,13 +843,12 @@ function accountCard(x,i){
     bar([[stockPct,COLORS[i]]])+note(`股票 ${stockPct.toFixed(0)}%・可用現金 ${(100-stockPct).toFixed(0)}%`)+
     `<h2>持股${pricing?'<span class="label">現價更新中…</span>':''}<button class="alt" data-budget="${a.id}">${num(a.budget)?'修改':'設定'}動用上限</button></h2>`+(priceError?`<div class="notice">${esc(priceError)}</div>`:'')+
     budgetBlock(a,x,held)+
-    (held.length?line('<b>未實現損益合計</b>',`<b>${pl(sum(held,([c,n])=>unrealized(a.id,c,n)))}</b>`)+note('已扣買進手續費，以及現在賣出的預估手續費與交易稅'):'')+
-    (held.map(([c,n])=>{const p=priceOf(c), avg=avgPrice(a.id,c), value=n*p.v, cap=num(a.budget), base=cap||x.mv+x.cash, part=cap?heldCost(a.id,c,n):value;
-      // 三層：名稱與市值、持股說明與上限、按鈕
-      return `<div class="hold"><div class="head"><span>${esc(c+' '+stockName(c))}</span><span class="big">${yuan(value)}</span></div>`+
-        note(`${lotText(n)}・均價 ${price(avg)}・未實現 ${pl(unrealized(a.id,c,n))}`)+
-        note(`占${cap?'動用上限':'個人資金'} ${pctText(part,base)}${limitNote(a,c,part,base)}`)+
-        `<div class="item"><div class="right"><button class="alt" data-price="${esc(c)}">現價 ${price(p.v)}（${p.est?'未更新':esc(String(p.date).slice(5))+(p.source?' 收盤':' 手動')}）</button><button class="alt" data-limit="${esc(c)}" data-owner="${a.id}">設上限</button></div></div></div>`}).join('')||empty('尚無持股'))+
+    (held.length?line('<b>未實現損益合計</b>',`<b>${pl(sum(held,([c,n])=>unrealized(a.id,c,n)))}</b>`):'')+
+    (held.length?(()=>{const cap=num(a.budget), base=cap||x.mv+x.cash, rows=held.map(([c,n])=>{const p=priceOf(c), value=n*p.v, part=cap?heldCost(a.id,c,n):value, pct=base?part/base*100:0, lim=num(a.limits?.[c]);
+        return [`<b>${esc(c)}</b><div class="label">${esc(stockName(c))}</div>`,lotText(n)+`<div class="label">均 ${price(avgPrice(a.id,c))}</div>`,fmt(value)+`<div class="label">${p.est?'未更新':'@ '+price(p.v)}</div>`,pl(unrealized(a.id,c,n)),
+          `${pctText(part,base)}${lim?`<span class="label">／${lim}%</span>`:''}${mini(pct,COLORS[i],lim&&pct>lim)}${lim?`<div class="label">${limitNote(a,c,part,base).replace(/^・上限 [\d.]+%・/,'')}</div>`:''}`]});
+      return table(['股票','持股','市值','未實現',cap?'占上限':'占資金'],rows,'holds')+
+        `<details class="help"><summary>調整現價與上限</summary><div class="chips">${held.map(([c])=>{const p=priceOf(c);return `<button class="alt" data-price="${esc(c)}">${esc(c)} 現價 ${price(p.v)}</button><button class="alt" data-limit="${esc(c)}" data-owner="${a.id}">${esc(c)} 上限</button>`}).join('')}</div></details>`})():empty('尚無持股'))+
     `<h2>買賣紀錄${addBtn('trades','新增買賣',a.id)}</h2>`+
     `<div class="tradelist">${trades.map(t=>{
       const sell=t.side==='sell', amount=sell?tradeCost(t)-num(t.fee)-taxOf(t):tradeCost(t)+num(t.fee);
@@ -1546,7 +1574,8 @@ $('#btnExport').onclick=()=>{
 $('#btnLink').onclick=connect;
 $('#btnCloud').onclick=cloudForm;
 $('#status').onclick=()=>{if(cloudOn()&&!viewer())cloudForm()};
-try{const s=store.get(KEY);if(s)db=check(JSON.parse(s))}catch{toast('暫存資料讀取失敗，請重新匯入')}
+if(DEMO){db=check(JSON.parse(JSON.stringify(DEMO_DATA)));document.body.insertAdjacentHTML('afterbegin','<div class="demo-bar">試用版介面・示範資料，不會存檔或同步</div>')}
+else try{const s=store.get(KEY);if(s)db=check(JSON.parse(s))}catch{toast('暫存資料讀取失敗，請重新匯入')}
 render();
 // iPhone 的 Safari 不理會 viewport 的限制，要另外擋掉雙指手勢
 ['gesturestart','gesturechange'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
@@ -1554,7 +1583,7 @@ applyZoom();
 catchUp();
 // 已連接雲端的裝置，打開就先抓最新資料
 syncCloud();
-if(!cloudOn())resume();
+if(!cloudOn()&&!DEMO)resume();
 // 手機分頁常常一直開著：隔 30 分鐘以上再回到網頁時，也更新一次
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncCloud();if(document.visibilityState==='visible'&&Date.now()-pricedAt>30*60000)updatePrices()});
 // 每次開啟更新收盤價；配息公告每天第一次開啟時查一次
