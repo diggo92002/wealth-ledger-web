@@ -287,8 +287,15 @@ const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 // 一律以台灣時間判斷「今天」
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const ymd=(y,m,d)=>new Date(Date.UTC(y,m-1,d)).toISOString().slice(0,10);
-function nextDebit(){const t=today();let [y,m,d]=t.split('-').map(Number);return d<=10?ymd(y,m,10):ymd(y,m+1,10)}
-function nextAdjust(){const t=today(),y=+t.slice(0,4);return [y,y+1].flatMap(a=>[2,5,8,11].map(m=>ymd(a,m,20))).find(x=>x>=t)}
+// 每月扣款日與利率調整日：在「編輯貸款數字」設定，存在 data.json 的 loan；沒填（舊資料）用預設 10 號、2/5/8/11 月 20 日
+const dayOf=(v,dflt)=>{const n=Math.round(num(v));return n>=1&&n<=31?n:dflt};
+const debitDay=()=>dayOf(db?.loan?.debitDay,10);
+const adjustDay=()=>dayOf(db?.loan?.adjustDay,20);
+const adjustMonths=()=>{const m=[...new Set(String(db?.loan?.adjustMonths??'').split(/[^0-9]+/).map(Number).filter(x=>x>=1&&x<=12))].sort((a,b)=>a-b);return m.length?m:[2,5,8,11]};
+// 某年某月的扣款日；月份沒有那一天（例如 31 號）就用月底
+function dueIn(y,m){const d=new Date(Date.UTC(y,m-1,1)),Y=d.getUTCFullYear(),M=d.getUTCMonth()+1,last=new Date(Date.UTC(Y,M,0)).getUTCDate();return ymd(Y,M,Math.min(debitDay(),last))}
+function nextDebit(){const t=today();let [y,m]=t.split('-').map(Number);return t<=dueIn(y,m)?dueIn(y,m):dueIn(y,m+1)}
+function nextAdjust(){const t=today(),y=+t.slice(0,4),d=adjustDay();return [y,y+1].flatMap(a=>adjustMonths().map(m=>{const last=new Date(Date.UTC(a,m,0)).getUTCDate();return ymd(a,m,Math.min(d,last))})).find(x=>x>=t)}
 function toast(msg,ms=3000){const e=$('#toast');e.textContent=msg;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms)}
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}};
 
@@ -538,14 +545,14 @@ function yearlyByHolding(i){
   return sum(Object.entries(holdings(db.accounts[i].id)).filter(([,n])=>n>0),([c,n])=>n*sum(pastDividends(c,known).filter(x=>x.d>from),x=>num(x.v)));
 }
 
-/* ---- 每月10號還款 ---- */
-// 撥款日之後、今天以前的每個 10 號，沒有紀錄的就是待確認
+/* ---- 每月還款（扣款日見 debitDay） ---- */
+// 撥款日之後、今天以前的每個扣款日，沒有紀錄的就是待確認
 function pendingPayments(){
   const from=db.loan.loanDate, t=today(), out=[];
   if(!from)return out;
   let [y,m]=from.split('-').map(Number);
   for(let k=0;k<600;k++){
-    const due=ymd(y,m+k,10);
+    const due=dueIn(y,m+k);
     if(due>t)break;
     if(due>from&&!db.loanPayments.some(p=>String(p.due).slice(0,7)===due.slice(0,7)))out.push(due);
   }
@@ -556,7 +563,7 @@ function pendingPayments(){
 // 撥款後第一次扣款不滿一個月時，回傳實際計息天數；其他期回傳 0
 function firstDays(due){
   const from=db.loan.loanDate, [y,m]=due.split('-').map(Number);
-  return from&&from<due&&from>ymd(y,m-1,10)?Math.round((Date.parse(due)-Date.parse(from))/86400000):0;
+  return from&&from<due&&from>dueIn(y,m-1)?Math.round((Date.parse(due)-Date.parse(from))/86400000):0;
 }
 // 每期扣款＝本金＋利息；本金照沒有存款時的金額攤還，利息扣掉存款抵掉的部分，所以存款越多扣越少
 // empty＝假設貸款帳戶沒有存款；month＝一般整月（不看首期天數）。首期不滿一個月，利息按天數（一年 365 天）計算
@@ -570,7 +577,8 @@ function syncPayments(){
   const from=db.loan.loanDate, t=today();
   const n=db.loanPayments.length;
   // 撥款日改掉後，不該存在的自動紀錄移除
-  db.loanPayments=db.loanPayments.filter(p=>!p.auto||(from&&p.due>from&&p.due<=t));
+  // 扣款日改掉後，舊日期的自動紀錄也移除，再依新的扣款日補記
+  db.loanPayments=db.loanPayments.filter(p=>{if(!p.auto)return true;const [y,m]=String(p.due).split('-').map(Number);return from&&p.due>from&&p.due<=t&&p.due===dueIn(y,m)});
   let changed=db.loanPayments.length!==n;
   pendingPayments().forEach(due=>{
     if(left()<=0)return;
@@ -590,7 +598,7 @@ function yearlyDebit(){
 function paymentBlock(){
   const rows=[...db.loanPayments].sort((a,b)=>String(b.due).localeCompare(String(a.due)));
   const due=nextDebit(), g=paymentGuess(due), recorded=rows.some(p=>String(p.due).slice(0,7)===due.slice(0,7));
-  return block('每月還款紀錄（10 號扣款）',
+  return block(`每月還款紀錄（${debitDay()} 號扣款）`,
     note('預計：尚未扣款。推估：已到扣款日，系統先記的估算值。實際：依銀行明細編輯過的金額。')+
     (recorded||left()<=0?'':item(esc(due)+' '+tag('預計'),firstDays(due)?`首期，計息 ${firstDays(due)} 天`:'下一期扣款',yuan(g.total)))+
     (rows.map(p=>item(esc(p.due)+' '+mark(!p.auto),esc(p.note||''),yuan(num(p.principal)+num(p.interest))+(p.auto?`<button class="alt" data-edit="loanPayments" data-id="${p.id}">編輯</button>`:ops('loanPayments',p.id)))).join('')||empty('尚無扣款紀錄，扣款日到了會自動列在這裡。')));
@@ -760,12 +768,12 @@ function loanSection(allocCard){
   return `<h2>貸款總帳<button class="alt" data-loan="1">編輯貸款數字</button></h2>
   <div class="card"><div class="stats">
     ${stat2('撥款金額',yuan(num(l.loanAmount)))}${stat2('撥款日期',esc(l.loanDate)||'未填')}${stat2('目前利率（年）',rateText()+'%')}${stat2('下次調整日期',nextAdjust())}
-    ${stat2('每月還款 '+tag('預計'),yuan(paymentGuess(nextDebit(),{month:true}).total))}${stat2('每月扣款日','10 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
+    ${stat2('每月還款 '+tag('預計'),yuan(paymentGuess(nextDebit(),{month:true}).total))}${stat2('每月扣款日',debitDay()+' 號')}${stat2('下次扣款日期',`${nextDebit()}<small>${days?'還有 '+days+' 天':'今天'}</small>`)}${stat2('已還本金',yuan(repaid()))}
     ${stat2('已付利息',yuan(interestTotal()))}${stat2('剩餘貸款',yuan(left()))}${stat2('貸款帳戶餘額（抵利）',yuan(loanCash().bal))}${stat2('每月約省利息',yuan(saving()))}
   </div></div>`+
   allocCard+paymentBlock()+
   block('利率調整紀錄',
-    note('每年 2、5、8、11 月 20 日調整')+
+    note(`每年 ${adjustMonths().join('、')} 月 ${adjustDay()} 日調整`)+
     (byDate(db.rateAdjustments).map(r=>item(`${esc(r.rate)}%`,esc(r.date)+(num(r.payment)>0?`・每月還款（未扣抵利） ${fmt(num(r.payment))} 元`:'・每月還款未填，沿用之前的金額')+(r.note?'・'+esc(r.note):''),ops('rateAdjustments',r.id))).join('')||empty('尚無調整紀錄')),
     addBtn('rateAdjustments','新增利率調整'));
 }
@@ -1358,7 +1366,7 @@ const FORMS={
   dividendOverrides:[['stockCode','股票代號','list',codes,1],['exDate','除息日','date'],['perShare','每股配息（未公告留空）','number']],
   loanPayments:[['due','扣款日','date',null,1],['principal','本金（照銀行明細）','number',null,1],['interest','利息（照銀行明細）','number',null,1],['note','備註','text']],
   rateAdjustments:[['date','日期','date',null,1],['rate','年利率 %','number',null,1],['payment','調整後每月還款（帳戶沒有存款時）','number'],['note','備註','text']],
-  loan:[['loanAmount','撥款金額','number'],['loanDate','撥款日期','date'],['annualRate','初始年利率 %','number'],['monthlyPayment','初始每月還款（帳戶沒有存款時）','number'],['principalRepaid','已還本金（不含每期紀錄）','number'],['interestPaid','已付利息（不含每期紀錄）','number']],
+  loan:[['loanAmount','撥款金額','number'],['loanDate','撥款日期','date'],['annualRate','初始年利率 %','number'],['monthlyPayment','初始每月還款（帳戶沒有存款時）','number'],['principalRepaid','已還本金（不含每期紀錄）','number'],['interestPaid','已付利息（不含每期紀錄）','number'],['debitDay','每月扣款日（幾號）','number'],['adjustMonths','利率調整月份（用逗號分開）','text'],['adjustDay','利率調整日（幾號）','number']],
   price:[['price','現價','number',null,1]],
   account:[['name','戶名','text',null,1]]
 };
@@ -1491,7 +1499,12 @@ document.addEventListener('click',e=>{
   else if(d.add)editRecord(d.add,undefined,d.owner?{accountId:+d.owner}:undefined);
   else if(d.edit)editRecord(d.edit,+d.id);
   else if(d.del){if(confirm('確定刪除這筆紀錄？')){const before=snap();db[d.del]=db[d.del].filter(x=>x.id!==+d.id);save();report('已刪除',before)}}
-  else if(d.loan)openForm('編輯貸款總帳',FORMS.loan,db.loan,out=>{Object.keys(out).forEach(k=>{if(k!=='loanDate'&&out[k]==='')out[k]=0});Object.assign(db.loan,out)});
+  else if(d.loan)openForm('編輯貸款總帳',FORMS.loan,{...db.loan,debitDay:debitDay(),adjustDay:adjustDay(),adjustMonths:adjustMonths().join(',')},out=>{
+    Object.keys(out).forEach(k=>{if(!['loanDate','adjustMonths'].includes(k)&&out[k]==='')out[k]=0});
+    // 填錯或留空就用預設值，月份整理成「2,5,8,11」
+    out.debitDay=dayOf(out.debitDay,10);out.adjustDay=dayOf(out.adjustDay,20);
+    Object.assign(db.loan,out);db.loan.adjustMonths=adjustMonths().join(',');
+  });
   else if(d.person){store.set(PERSON+viewer(),d.person);render()}
   else if(d.ymin)yieldForm();
   else if(d.budget){const idx=db.accounts.findIndex(x=>x.id===+d.budget), a=db.accounts[idx];
