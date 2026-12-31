@@ -252,6 +252,8 @@ table.ledger .n{text-align:right;white-space:nowrap}
 table.ledger tr.sum td{border-bottom:0;border-top:2px solid var(--main);background:var(--soft)}
 table.ledger td .label{font-size:12px;line-height:1.4;margin-top:2px}
 table.holds td:first-child{min-width:5.5em}
+button.code{min-height:0;padding:0;background:none;border:0;color:var(--main);font:inherit;font-weight:bold;text-align:left;text-decoration:underline;text-underline-offset:3px}
+button.sort{min-height:32px;padding:0 0 0 8px;background:none;border:0;color:var(--main);font:inherit;font-weight:bold}
 .mini{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:6px;min-width:56px;overflow:hidden}.mini i{display:block;height:100%}
 .cover{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
 .cover .pct{font-size:52px;line-height:1;font-weight:800;letter-spacing:-1px;color:var(--warn)}.cover .pct.up{color:var(--main)}
@@ -835,6 +837,22 @@ function budgetBlock(a,x,held){
     line('<b>還可動用</b>',`<b>${yuan(rest)}</b>`)+bar([[Math.min(100,Math.max(0,used/cap*100)),rest<0?'var(--bad)':COLORS[0]]])+
     (rest<0?`<div class="notice">已超過股票動用上限 ${fmt(-rest)} 元</div>`:rest>x.cash-x.waiting?note(`可用現金只有 ${fmt(x.cash-x.waiting)} 元，低於還可動用的金額`):'');
 }
+// 個股買賣明細視窗：點股票代號打開，依價格排列，點「價格」切換高低
+const codeBtn=(id,code,text=code)=>`<button type="button" class="code" data-lots="${esc(code)}" data-owner="${id}">${esc(text)}</button>`;
+function showLots(id,code,high){
+  const f=$('#form'), i=db.accounts.findIndex(a=>a.id===id), p=priceOf(code), n=holdings(id)[code]||0;
+  // 價格沒填的排最後，同價依日期
+  const list=db.trades.filter(t=>t.accountId===id&&t.stockCode===code).sort((a,b)=>(num(b.price)>0)-(num(a.price)>0)||(num(a.price)-num(b.price))*(high?-1:1)||String(a.date||'').localeCompare(String(b.date||'')));
+  const gap=t=>{if(t.side==='sell'||!num(t.price)||p.est)return '—';const v=(p.v/num(t.price)-1)*100;return `<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(1)}%</span>`};
+  f.innerHTML=`<h2 style="margin-top:0">${esc(code+' '+stockName(code))}</h2><div style="grid-column:1/-1">
+    <div class="stats" style="grid-template-columns:repeat(3,auto)">${stat2('持股・'+esc(accName(i)),lotText(n))}${stat2('均價',n>0?price(avgPrice(id,code)):'—')}${stat2('現價',p.est?'未更新':price(p.v))}</div>`+
+    table(['日期','股數',`<button type="button" class="sort" data-lots="${esc(code)}" data-owner="${id}" data-high="${high?'':1}" aria-label="價格，目前${high?'高到低':'低到高'}，點選切換">價格 ${high?'▼':'▲'}</button>`,'漲跌'],
+      list.map(t=>[`${esc(t.date)||'未填'}<div class="label">${t.side==='sell'?'賣出':'買進'}${ready(t)?'':'・未計入'}</div>`,num(t.shares)?lotText(t.shares):'未填',num(t.price)?`<b>${price(t.price)}</b>`:'未填',gap(t)]))+
+    '</div><div class="actions"><button type="button" class="alt" id="cancel">關閉</button></div>';
+  f.onsubmit=null;f.onclick=null;
+  $('#cancel').onclick=()=>$('#dlg').close();
+  if(!$('#dlg').open)$('#dlg').showModal();
+}
 function accountCard(x,i){
   const a=db.accounts[i];
   const held=Object.entries(x.h).filter(([,n])=>n);
@@ -851,7 +869,7 @@ function accountCard(x,i){
     budgetBlock(a,x,held)+
     (held.length?line('<b>未實現損益合計</b>',`<b>${pl(sum(held,([c,n])=>unrealized(a.id,c,n)))}</b>`):'')+
     (held.length?(()=>{const cap=num(a.budget), base=cap||x.mv+x.cash, rows=held.map(([c,n])=>{const p=priceOf(c), value=n*p.v, part=cap?heldCost(a.id,c,n):value, pct=base?part/base*100:0, lim=num(a.limits?.[c]);
-        return [`<b>${esc(c)}</b><div class="label">${esc(stockName(c))}</div>`,lotText(n)+`<div class="label">均 ${price(avgPrice(a.id,c))}</div>`,fmt(value)+`<div class="label">${p.est?'未更新':'@ '+price(p.v)}</div>`,pl(unrealized(a.id,c,n)),
+        return [`${codeBtn(a.id,c)}<div class="label">${esc(stockName(c))}</div>`,lotText(n)+`<div class="label">均 ${price(avgPrice(a.id,c))}</div>`,fmt(value)+`<div class="label">${p.est?'未更新':'@ '+price(p.v)}</div>`,pl(unrealized(a.id,c,n)),
           `${pctText(part,base)}${lim?`<span class="label">／${lim}%</span>`:''}${mini(pct,COLORS[i],lim&&pct>lim)}${lim?`<div class="label">${limitNote(a,c,part,base).replace(/^・上限 [\d.]+%・/,'')}</div>`:''}`]});
       return table(['股票','持股','市值','未實現',cap?'占上限':'占資金'],rows,'holds')+
         `<details class="help"><summary>調整現價與上限</summary><div class="chips">${held.map(([c])=>{const p=priceOf(c);return `<button class="alt" data-price="${esc(c)}">${esc(c)} 現價 ${price(p.v)}</button><button class="alt" data-limit="${esc(c)}" data-owner="${a.id}">${esc(c)} 上限</button>`}).join('')}</div></details>`})():empty('尚無持股'))+
@@ -862,7 +880,7 @@ function accountCard(x,i){
       // 手續費、交易稅是 0 就不寫
       if(num(t.fee))sub.push('手續費 '+fmt(num(t.fee)));
       if(sell&&ready(t))sub.push('交易稅約 '+fmt(taxOf(t)));
-      return logRow(`${tag(sell?'賣出':'買進')} ${esc(t.stockCode+' '+t.stockName)}${later(t)||(ready(t)?'':' '+tag('預備，未計入'))}`,
+      return logRow(`${tag(sell?'賣出':'買進')} ${codeBtn(a.id,t.stockCode,t.stockCode+' '+t.stockName)}${later(t)||(ready(t)?'':' '+tag('預備，未計入'))}`,
         ready(t)?`${sell?'+':'−'}${fmt(amount)}<small>元</small>`:'—',sub.join('・'),ops('trades',t.id));
     }).join('')||empty()}</div>`+
     `<h2>股利紀錄${addBtn('dividends','新增股利',a.id)}</h2>`+
@@ -1529,6 +1547,7 @@ document.addEventListener('click',e=>{
   if(d.page){page=d.page;showPage();window.scrollTo(0,0)}
   else if(d.go){page=pageOf(d.go)||page;showPage();document.getElementById(d.go)?.scrollIntoView({behavior:'smooth'})}
   else if(d.viewer){store.set(VIEWER,d.viewer);render()}
+  else if(d.lots)showLots(+d.owner,d.lots,!!d.high);
   else if(d.pick)pickItems();
   else if(d.query)queryAnnouncements();
   else if(d.receive){const p=pendingDividends().find(p=>p.i===+d.receive&&p.stockCode===d.code&&p.exDate===d.ex);if(p)editRecord('dividends',undefined,{accountId:db.accounts[p.i].id,stockCode:p.stockCode,exDate:p.exDate,...(p.amount===''?{}:{gross:p.amount,nhi:nhiFor(p.amount)||'',wire:wireFor(p.stockCode),amount:netFor(p.stockCode,p.amount)})})}
