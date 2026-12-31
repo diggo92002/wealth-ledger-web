@@ -237,6 +237,8 @@ html{touch-action:pan-x pan-y}
 #form .pick .menu button{display:block;width:100%;height:42px;min-height:0;margin:0;padding:0 14px;text-align:right;background:none;border:0;border-radius:0;color:var(--text);font-weight:400}
 #form .pick .menu button+button{border-top:1px solid var(--line)}
 #form>label:has(.pick){grid-column:1/-1}#form>label:has([name=wire]){grid-column:auto}
+#form>label:has(.pick.list):not(:has([name=stockCode])){grid-column:auto}
+.pick.list .menu{left:0;max-height:220px}#form .pick.list .menu button{text-align:left}
 #form label[hidden]{display:none}
 .divs th,.divs td{white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:3px;padding-right:3px}.divs th{white-space:normal;word-break:keep-all}.scroll{overflow-x:auto}
 .simrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}.simrow label{font-size:13px;color:var(--sub)}
@@ -252,6 +254,7 @@ table.ledger .n{text-align:right;white-space:nowrap}
 table.ledger tr.sum td{border-bottom:0;border-top:2px solid var(--main);background:var(--soft)}
 table.ledger td .label{font-size:12px;line-height:1.4;margin-top:2px}
 table.holds td:first-child{min-width:5.5em}
+a.board{display:inline-flex;align-items:center;min-height:36px;padding:0 18px;border-radius:18px;background:var(--soft);color:var(--main);font-size:14px;font-weight:600;text-decoration:none}
 button.code{min-height:0;padding:0;background:none;border:0;color:var(--main);font:inherit;font-weight:bold;text-align:left;text-decoration:underline;text-underline-offset:3px}
 button.sort{min-height:32px;padding:0 0 0 8px;background:none;border:0;color:var(--main);font:inherit;font-weight:bold}
 .mini{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:6px;min-width:56px;overflow:hidden}.mini i{display:block;height:100%}
@@ -943,7 +946,7 @@ function limitNote(a,code,value,total){
   return `・上限 ${pct}%・`+(room>=0?`<span style="white-space:nowrap">還可買 ${fmt(room)} 元${canBuy(code,room)}</span>`:`<span style="color:var(--bad);font-weight:bold">超過上限 ${fmt(-room)} 元</span>`);
 }
 function accountSection(s){
-  return `<h2><span>股票帳戶<small>點選帳戶展開明細</small></span></h2>${s.map(accountCard).join('')}`;
+  return `<h2><span>股票帳戶<small>點選帳戶展開明細</small></span><a class="board" href="board.html">看板</a></h2>${s.map(accountCard).join('')}`;
 }
 function dividendSection(s){
   const y=yearly(), list=events(), [yy,mm]=today().split('-').map(Number);
@@ -1446,7 +1449,7 @@ function pickItems(){
 const PARTIES=['貸款帳戶',...WHO];
 // 以前填過的轉出費用，最近用的排前面
 const usedFees=()=>[...new Set(byDate(feeTransfers()).map(t=>num(t.fee)))];
-const codes=()=>[...new Set([...Object.keys(NAMES),...db.trades.map(t=>t.stockCode)])];
+const codes=()=>[...new Set([...db.trades.map(t=>t.stockCode).filter(Boolean).reverse(),...Object.keys(NAMES)])];
 // 欄位：[名稱, 標籤, 型態, 選項, 是否必填]
 const FORMS={
   fees:[['date','日期','date'],['category','分類','select',CATS],['name','項目','text',null,1],['amount','金額','number',null,1],['payer','誰付的','list',WHO],['paymentMethod','付款方式','list',['帳戶扣款','現金','轉帳','信用卡']],['fundSource','錢從哪裡出','select',['自付費用','貸款帳戶支出']],['note','備註','text']],
@@ -1486,7 +1489,8 @@ function openForm(title,fields,value,done,noFuture){
     }
     let el;
     if(type==='select')el=`<select name="${k}">${o.map(x=>{const [val,text]=Array.isArray(x)?x:[x,x];return `<option value="${esc(val)}" ${val===v?'selected':''}>${esc(text)}</option>`}).join('')}</select>`;
-    else if(type==='list')el=`<input name="${k}" list="l-${k}" value="${esc(v)}" ${r} autocomplete="off"><datalist id="l-${k}">${o.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+    // 不用瀏覽器內建的 datalist：iPhone 常點不出來
+    else if(type==='list')el=`<span class="pick list"><input name="${k}" value="${esc(v)}" ${r} autocomplete="off">${o.length?`<button type="button" class="drop" aria-label="展開選項" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><span class="menu" hidden>${o.map(x=>`<button type="button" data-used="${esc(x)}">${esc(k==='stockCode'?x+' '+stockName(x):x)}</button>`).join('')}</span>`:''}</span>`;
     // 可自行輸入，也可從填過的數字挑
     else if(type==='pick')el=`<span class="pick"><input name="${k}" type="number" value="${num(v)||''}" step="any" min="0" inputmode="decimal">${o.length?`<button type="button" class="drop" aria-label="選擇以前的費用" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><span class="menu" hidden>${o.map(x=>`<button type="button" data-used="${x}">${x.toLocaleString('en-US')} 元</button>`).join('')}</span>`:''}</span>`;
     else el=`<input name="${k}" type="${type}" value="${esc(v)}" ${r} ${type==='number'?'step="any" min="0" inputmode="decimal"':type==='date'&&noFuture?`max="${today()}"`:''}>`;
@@ -1523,7 +1527,7 @@ function openForm(title,fields,value,done,noFuture){
   f.onclick=e=>{
     const hit=e.target.closest('.drop'), used=e.target.closest('[data-used]');
     if(hit||used)e.preventDefault();
-    if(used){const box=used.closest('.pick').querySelector('input');box.value=used.dataset.used;box.oninput?.()}
+    if(used){const box=used.closest('.pick').querySelector('input');box.value=used.dataset.used;box.oninput?.();box.onchange?.()}
     f.querySelectorAll('.pick .menu').forEach(m=>{
       m.hidden=!(hit&&hit.parentNode===m.parentNode&&m.hidden);
       m.parentNode.querySelector('.drop').setAttribute('aria-expanded',String(!m.hidden));
