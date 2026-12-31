@@ -57,6 +57,7 @@ small{font-size:16px;font-weight:normal;margin-left:4px}
 .box{background:var(--soft);border-radius:12px;padding:12px 16px}.box.own{background:#fdf3ec;border:1px solid var(--warn)}
 .tag{font-size:12px;background:#fdf0d5;color:#b26a00;border-radius:4px;padding:1px 6px}
 .empty{text-align:center;color:var(--sub)}
+.start{display:grid;gap:10px;max-width:420px;margin:24px auto;text-align:center}.start button{min-height:48px}
 .notice{background:#fdf0d5;color:#b26a00;border-radius:12px;padding:10px 14px;margin-top:12px}
 dialog{border:0;border-radius:18px;width:min(440px,94vw);padding:20px;color:var(--text)}
 dialog::backdrop{background:rgba(0,0,0,.4)}
@@ -162,6 +163,7 @@ nav .wrap{max-width:1080px}
   .stats,.hero .stats,.stats:has(.box){grid-template-columns:repeat(2,minmax(0,1fr))}
   section{scroll-margin-top:44px}
 }
+@media(max-width:640px){#s-home table th,#s-home table td{padding-left:3px;padding-right:3px}#s-home table .dot{margin-right:4px}}
 @media(max-width:380px){nav #tabs{gap:8px}nav #tabs button{padding:0 5px}}
 section{scroll-margin-top:72px}
 @media(max-width:640px){section{scroll-margin-top:64px}.item>div:first-child,.item>span:first-child{flex-basis:130px}}
@@ -801,7 +803,7 @@ function home(s){
   </div>`+
   block('可用現金',
     table(['帳戶','淨投入','買賣','股利','可用現金'],s.map((x,i)=>[
-      dot(i)+esc(accName(i))+(x.draft?`<div class="label">${x.draft} 筆預備未計</div>`:'')+(x.waiting?`<div class="label">待轉出 ${fmt(x.waiting)}</div>`:''),
+      `<span style="white-space:nowrap">${dot(i)}${esc(accName(i))}</span>`+(x.draft?`<div class="label">${x.draft} 筆預備未計</div>`:'')+(x.waiting?`<div class="label">待轉出 ${fmt(x.waiting)}</div>`:''),
       fmt(x.tin-x.tout),fmt(x.sell-x.buy),fmt(x.div-x.returned),`<b>${yuan(x.cash)}</b>`]).concat([Object.assign(['<b>合計</b>','','','',`<b>${yuan(cash)}</b>`],{cls:'sum'})]))+
     note('記一筆買進就扣掉成交金額和手續費；賣出加回（扣手續費與交易稅：ETF 0.1%、股票 0.3% 估算）；股利和轉帳也自動加減。股利欄已扣回貸款帳戶的部分。'))+
   ``,
@@ -1162,11 +1164,12 @@ function render(){
   $('#btnLink').textContent=dir?'重新連接':'連接資料夾';
   queueMicrotask(fitNav);
   // 已雲端同步的裝置不需要手動傳檔
-  $('#btnImport').hidden=$('#btnExport').hidden=cloudOn();
+  $('#btnImport').hidden=$('#btnExport').hidden=cloudOn()||!db;
   // 同步正常時不需要按鈕；失敗（例如權杖到期）才出現。要停止同步可點狀態文字
-  $('#btnCloud').hidden=cloudOn()&&!cloudError;
+  $('#btnCloud').hidden=cloudOn()?!cloudError:!db;
   $('#status').style.cursor=cloudOn()?'pointer':'';
-  if(!db){$('#view').innerHTML='<div class="card empty">尚無資料。請按上方「雲端同步」，或「匯入 data.json」。</div>';return}
+  if(!db){$('#view').innerHTML=cloudOn()?'<div class="card empty">'+(cloudError?esc(cloudError):'正在讀取雲端資料…')+'</div>':
+    '<div class="card start"><h3>這台裝置還沒有資料</h3><button data-start="cloud">連接雲端同步</button><button class="alt" data-start="blank">從空白開始填</button><button class="alt" data-start="file">匯入 data.json</button></div>';return}
   const s=stats(), y=window.scrollY;
   const [overview,loanCards,cover,allocCard]=home(s);
   const parts={'s-home':overview,'s-loan':loanSection(allocCard),'s-loanx':loanCards,'s-acct':accountSection(s),'s-div':dividendSection(s),'s-cover':cover,'s-next':nextBlock(),'s-hist':historyBlock(),'s-move':transferSection(),'s-check':checkSection(s)};
@@ -1231,7 +1234,10 @@ async function attach(handle,fresh){
   dir=handle;
   const file=await (await dir.getFileHandle('data.json')).getFile();
   const disk=check(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
-  if(db&&JSON.stringify(db)!==JSON.stringify(disk)&&(fresh||String(file.lastModified)!==store.get(SEEN))){
+  if(db&&isBlank()){
+    if(!noRecords()&&!confirm('資料夾裡已經有 data.json。\n\n按「確定」：改用它的內容，這台剛填的會被取代。\n按「取消」：不連接。'))return false;
+    db=disk;store.set(BLANK,'');
+  }else if(db&&JSON.stringify(db)!==JSON.stringify(disk)&&(fresh||String(file.lastModified)!==store.get(SEEN))){
     if(!confirm('網頁目前的資料和資料夾裡的 data.json 不同。\n\n要把「網頁目前的資料」存進 data.json 嗎？（原檔會先備份）')){
       if(!confirm('那要改成讀取 data.json 的內容嗎？網頁目前的資料會被取代。'))return false;
       db=disk;
@@ -1298,7 +1304,7 @@ async function readCloud(){
 }
 // 用雲端版本取代這台裝置的資料
 function adopt(remote){
-  db=remote.data;
+  db=remote.data;store.set(BLANK,'');
   store.set(KEY,JSON.stringify(db));store.set(CLOUD_SHA,remote.sha);
   store.set(PENDING,'0');store.set(DIRTY,'0');
   render();catchUp();updatePrices();loadExPrices();
@@ -1314,6 +1320,11 @@ async function upload(sha){
 }
 // 兩邊都改過，或第一次連接且內容不同：一律先問，不自動蓋掉任何一邊
 async function choose(remote){
+  // 從空白填起的資料只能被雲端取代，不能上傳蓋掉雲端；還沒記任何東西就直接用雲端的
+  if(isBlank()){
+    if(noRecords()||confirm('雲端已經有資料。\n\n按「確定」：改用雲端的資料，這台剛填的內容會被取代。\n按「取消」：不連接，繼續用這台的。'))return adopt(remote);
+    throw new Error('沒有連接，仍使用這台裝置的資料');
+  }
   if(confirm('雲端的資料和這台裝置不一樣。\n\n按「確定」：改用「雲端」的資料（這台裝置的內容會被取代）。\n按「取消」：看下一個選項。'))return adopt(remote);
   if(confirm('要把「這台裝置」的資料上傳蓋掉雲端嗎？\n（雲端的舊版本在 GitHub 紀錄裡找得回來）'))return upload(remote.sha);
   throw new Error('資料不一致，尚未同步');
@@ -1367,7 +1378,7 @@ function monthBlock(){
   const days=Math.round((Date.parse(nextDebit())-Date.parse(today()))/86400000);
   const pending=pendingDividends().length, [state,help,warn]=backupState();
   const cell=(label,value,sub,cls='box')=>`<div class="${cls}"><div class="label">${label}</div><div class="big">${value}</div>${note(sub)}</div>`;
-  return block('本月重點',(linkError?`<div class="notice">${esc(linkError)}</div>`:'')+
+  return startCard()+block('本月重點',(linkError?`<div class="notice">${esc(linkError)}</div>`:'')+
     `<div class="stats">${cell('下次扣款日',nextDebit().slice(5),`${days?'還有 '+days+' 天':'今天'}・預計 ${fmt(paymentGuess(nextDebit()).total)} 元`)}${cell('貸款帳戶餘額',yuan(loanCash().bal),'抵減貸款利息')}${pending?cell('股利待入帳',pending+' 筆','<button class="alt" data-go="s-div">去確認</button>'):''}${warn?cell('資料備份',state,esc(help),'box own'):''}</div>`);
 }
 addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
@@ -1477,6 +1488,23 @@ function partyValue(text,old){
   return i>=0&&WHO[i]?WHO[i]:text;
 }
 // noFuture＝日期不能選今天以後（買賣、股利、轉帳）
+// 從空白開始填：先給預設值，全部可以不填，之後都能改。
+// BLANK＝這份資料是在這台裝置從空白填起的，連接雲端或資料夾時不可以拿它去蓋掉原有的資料
+const BLANK='貸款統計-空白開始';
+const isBlank=()=>store.get(BLANK)==='1';
+const noRecords=()=>!db.trades.length&&!db.transfers.length&&!db.fees.length&&!db.dividends.length;
+function startBlank(){
+  const names=WHO.map((w,i)=>['n'+i,`帳戶 ${i+1} 名稱`,'text',null,1]), first=Object.fromEntries(WHO.map((w,i)=>['n'+i,w]));
+  openForm('從空白開始填',[...names,['loanAmount','貸款金額','number'],['loanDate','撥款日期','date'],['annualRate','年利率 %','number'],['monthlyPayment','每月還款','number'],['debitDay','每月扣款日','number']],{...first,debitDay:10},out=>{
+    if(db)return;
+    db=check({loan:{loanAmount:num(out.loanAmount),loanDate:out.loanDate||'',annualRate:num(out.annualRate),monthlyPayment:num(out.monthlyPayment),debitDay:dayOf(out.debitDay,10),principalRepaid:0,interestPaid:0,offsetBalance:0},
+      accounts:WHO.map((w,i)=>({id:i+1,name:String(out['n'+i]||'').trim()||w,cash:0,receivedAmount:0,receivedDate:''}))});
+    store.set(BLANK,'1');store.set(CLOUD_SHA,'');
+  });
+}
+function startCard(){
+  return isBlank()&&noRecords()?block('開始記錄','<div class="stats" style="grid-template-columns:repeat(3,1fr)"><button data-add="transfers">記轉帳</button><button data-go="s-acct">記買賣</button><button data-add="fees">記支出</button></div>'):'';
+}
 function openForm(title,fields,value,done,noFuture){
   const f=$('#form');
   f.innerHTML=`<h2 style="margin-top:0">${esc(title)}</h2>`+fields.map(([k,label,type,opt,req])=>{
@@ -1543,7 +1571,7 @@ function openForm(title,fields,value,done,noFuture){
     if(noFuture&&f.elements.date.value>today()){e.preventDefault();alert('日期不能超過今天');return}
     const out={};
     fields.forEach(([k,,type])=>{const v=f.elements[k].value.trim();out[k]=['number','pick','lots'].includes(type)&&v!==''?Number(v):PARTY_KEYS.includes(k)?partyValue(v,value[k]):v});
-    const before=snap();done(out);save();report('已儲存',before);
+    const before=db&&snap();done(out);save();if(before)report('已儲存',before);else toast('可以開始記錄了');
   };
   $('#dlg').showModal();
 }
@@ -1591,6 +1619,7 @@ document.addEventListener('click',e=>{
   else if(d.viewer){store.set(VIEWER,d.viewer);render()}
   else if(d.quote){b.disabled=true;b.textContent='更新中';updateQuotes().then(ok=>{render();toast(ok?'現價已更新':'抓不到報價，仍顯示上次的價格')})}
   else if(d.lots)showLots(+d.owner,d.lots,!!d.high);
+  else if(d.start)({cloud:cloudForm,blank:startBlank,file:()=>$('#file').click()})[d.start]();
   else if(d.pick)pickItems();
   else if(d.query)queryAnnouncements();
   else if(d.receive){const p=pendingDividends().find(p=>p.i===+d.receive&&p.stockCode===d.code&&p.exDate===d.ex);if(p)editRecord('dividends',undefined,{accountId:db.accounts[p.i].id,stockCode:p.stockCode,exDate:p.exDate,...(p.amount===''?{}:{gross:p.amount,nhi:nhiFor(p.amount)||'',wire:wireFor(p.stockCode),amount:netFor(p.stockCode,p.amount)})})}
@@ -1631,7 +1660,7 @@ $('#file').onchange=async e=>{
   try{
     const d=check(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
     if(db&&store.get(DIRTY)==='1'&&!confirm('目前有尚未匯出的變更，匯入會蓋掉它們。確定匯入？'))return;
-    db=d;store.set(KEY,JSON.stringify(db));store.set(DIRTY,'0');render();toast('已匯入');backedUp=false;catchUp();writeBack();store.set(PENDING,'1');syncCloud();queryAnnouncements();updatePrices();
+    db=d;store.set(BLANK,'');store.set(KEY,JSON.stringify(db));store.set(DIRTY,'0');render();toast('已匯入');backedUp=false;catchUp();writeBack();store.set(PENDING,'1');syncCloud();queryAnnouncements();updatePrices();
   }catch(err){toast('匯入失敗：'+err.message)}
 };
 $('#btnExport').onclick=()=>{
