@@ -228,7 +228,6 @@ dialog:has(.pickhead){padding:0 16px 16px}
 }
 .hold{padding:10px 0;border-bottom:1px solid var(--line)}
 .hold:has(+h2){border-bottom:0}
-@media(max-width:640px){.stats.divsum{grid-template-columns:1fr 1fr}}
 .log .head .big{white-space:nowrap}
 .log .foot{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap}
 .log .foot .item{padding:0;border:0;margin-left:auto;flex-wrap:nowrap;gap:4px}
@@ -717,17 +716,6 @@ function events(){
 }
 // 預估金額＝除息日前的持股×每股配息；未公告回傳 null
 const estimate=(e,i)=>e.perShare==null?null:(holdings(db.accounts[i].id,e.exDate)[e.stockCode]||0)*e.perShare;
-function yearly(){
-  const t=today(), from=ymd(+t.slice(0,4)-1,+t.slice(5,7),+t.slice(8));
-  const all=events().filter(e=>e.perShare!=null&&(!e.exDate||e.exDate>from)), last={};
-  // 每檔只算最近一次（含已公告的下一次）往前一年。除息日每年差幾天，用 350 天才不會把去年同一次也算進來
-  // 手動填但沒有除息日的，當作推估的下一次
-  const when=e=>e.exDate||guessNext(all.filter(x=>x.stockCode===e.stockCode&&x.exDate).map(x=>({d:x.exDate,v:x.perShare})),t)?.d||t;
-  all.forEach(e=>{const d=when(e);if(!(last[e.stockCode]>=d))last[e.stockCode]=d});
-  const list=all.filter(e=>Date.parse(last[e.stockCode])-Date.parse(when(e))<350*86400000);
-  const each=db.accounts.map((_,i)=>sum(list,e=>estimate(e,i)||0));
-  return {each,all:sum(each,v=>v),mine:each[0]||0,known:list.some(e=>(estimate(e,0)||0)>0)};
-}
 
 // 用目前持股套近一年每次配息推估一年股利，不管除息當時有沒有持有
 // 本月（k＝0）或下個月（k＝1），依除息日，各檔可領股利：有公告用公告；日期或金額還沒公布就用推估
@@ -1226,7 +1214,7 @@ function monthlyChart(who,pick){
     (cur.debit?`<div class="mhead pick" style="margin-top:4px"><span>還款 ${fmt(cur.debit)}</span><span>股利－還款 ${pl(cur.total-cur.debit)}</span></div>`:'')+
     (cur.rows.length?table(['股票','除息日','股數 × 每股','金額（元）'],cur.rows.map(r=>[`<b>${esc(r.c)}</b><div class="label">${esc(stockName(r.c))}</div>`,esc(r.d.slice(5)),`${lotText(r.n)} × ${r.v==null?'待確認':price(r.v)}${guess(r.sure)}`,r.v==null?'—':fmt(r.total)]),'slim'):'')+
     `<details class="more" data-fold="divmonths${loan?'':'2'}" ${opened.has('divmonths'+(loan?'':'2'))?'open':''}><summary>各月金額</summary>${table(['月份','已公告','推估','合計（元）'],list.map(x=>[x.m,...[x.sure,x.guess].map(v=>v?fmt(v):'<span class="zero">—</span>'),x.total?`<b>${fmt(x.total)}</b>`:'<span class="zero">—</span>']).concat([Object.assign(['<b>合計</b>',fmt(sum(list,x=>x.sure)),fmt(sum(list,x=>x.guess)),`<b>${fmt(all)}</b>`],{cls:'sum'})]),'slim')}</details>`+
-    note('推估＝月份參考近一年的除息月份，金額依上次配息與目前持股計算，實際以公告為準。上方「全年預估股利」是全部帳戶，且只算除息日前已持有的股數，所以兩個數字會不同。未扣補充保費與匯費。'));
+    note('推估＝月份參考近一年的除息月份，金額依上次配息與目前持股計算，實際以公告為準。未扣補充保費與匯費。'));
 }
 document.addEventListener('click',e=>{const k=e.target.closest('[data-cover]')?.dataset.cover;if(!k)return;
   const v=coverHidden();v.has(k)?v.delete(k):v.add(k);store.set(COVER+viewer(),JSON.stringify([...v]));render();refocus(document.querySelector(`[data-cover="${k}"]`))});
@@ -1235,7 +1223,7 @@ document.addEventListener('change',e=>{const id=e.target.dataset?.divwho;if(!id)
   render();refocus(document.querySelector(`[data-divwho="${id}"]`))});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-divmonth]');if(b){divMonth=b.dataset.divmonth;const k=[...document.querySelectorAll(`[data-divmonth="${divMonth}"]`)].indexOf(b);render();refocus(document.querySelectorAll(`[data-divmonth="${divMonth}"]`)[k])}});
 function dividendSection(s){
-  const y=yearly(), list=events();
+  const list=events();
   const holdingRows=s.flatMap((x,i)=>Object.entries(x.h).filter(([,n])=>n).flatMap(([c,n])=>{
     const mineEvents=list.filter(e=>e.stockCode===c&&(!e.exDate||e.exDate>=today()||(e.payDate>=today()&&heldBefore(db.accounts[i].id,c,e.exDate)>0)));
     const who=`${dot(i)}<b>${esc(c)}</b><div class="label">${esc(accName(i))}・${esc(stockName(c))}</div><div class="label">${fmt(n)} 股</div>`;
@@ -1245,9 +1233,8 @@ function dividendSection(s){
   }));
   const idle=db.dividendOverrides.filter(o=>!s.some(x=>x.h[o.stockCode]));
   return `<h2>配息公告<button class="alt" data-query="1" ${querying?'disabled':''}>${querying?'查詢中…':'立即查詢'}</button></h2>
-  ${pendingBlock()}<div class="card">${note(`證交所公告（僅上市）・${store.get(QUERIED)?'更新 '+esc(String(store.get(QUERIED)).slice(5)):'尚未查詢'}`)}
-    ${queryError?`<div class="notice">${esc(queryError)}</div>`:''}
-    <div class="stats divsum">${stat2('全年預估股利',yuan(y.all),'box')}${stat2('平均每月股利',yuan(y.all/12),'box')}</div></div>`+
+  ${pendingBlock()}${note(`證交所公告（僅上市）・${store.get(QUERIED)?'更新 '+esc(String(store.get(QUERIED)).slice(5)):'尚未查詢'}`)}
+    ${queryError?`<div class="notice">${esc(queryError)}</div>`:''}`+
   monthlyBlock()+
   fold('holding','每戶持股配息',`<span class="label">${sum(s,x=>Object.values(x.h).filter(n=>n).length)} 檔持股</span>`,`<div class="title">${addBtn('dividendOverrides','新增配息')}</div>`+(holdingRows.length?table(['股票','除息日','每股配息','預估金額'],holdingRows,'slim'):empty('尚無持股'))+
     idle.map(o=>item(esc(o.stockCode+' '+stockName(o.stockCode))+' '+tag('手動'),`除息日 ${esc(o.exDate)||'待確認'}・每股 ${blank(o.perShare)?'待確認':price(o.perShare)+' 元'}・目前沒有持股`,ops('dividendOverrides',o.id))).join(''));
