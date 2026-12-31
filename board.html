@@ -61,6 +61,7 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 .tabs button{min-height:36px;padding:0 14px;background:none;border-color:var(--line);color:var(--sub)}
 .tabs button[aria-pressed=true]{background:var(--soft);border-color:var(--main);color:var(--main)}
 .tabs .ma{font-size:13px;padding:0 10px}.tabs .ma i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}.tabs .ma[aria-pressed=false] i{opacity:.35}
+.readrow{display:flex;align-items:center;gap:8px;min-height:34px}.readrow .read{flex:1;min-width:0}#latest{min-height:32px;padding:0 12px;font-size:13px}
 .read{min-height:22px;font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.read b{color:var(--text)}
 #plot{height:290px;margin-bottom:10px}#plot svg{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair;overflow:hidden}
 #plot text{font:12px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;fill:var(--sub)}
@@ -74,7 +75,7 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 @media(min-width:700px){.lab{display:none}}
 @media(min-width:900px){#plot{height:380px}td{font-size:20px}td .sub{font-size:14px}.now{font-size:26px}.sum{padding:18px 24px}}
 @media(max-width:699px){
-  .tabs{gap:5px}.tabs button{padding:0 11px}.tabs .ma{padding:0 7px}.tabs .d{display:none}.read{font-size:13px}
+  .tabs{gap:5px}.tabs button{padding:0 11px}.tabs .ma{padding:0 7px}.tabs .d{display:none}.readrow{min-height:42px}.read{font-size:13px;line-height:1.45;white-space:normal}
   .list table,.list tbody{display:block}.list thead{display:none}
   .list tr{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:4px 8px;padding:12px 14px;border-bottom:1px solid var(--line)}
   .list tbody tr:last-child{border-bottom:0}
@@ -258,8 +259,8 @@ function marks(c){
 function draw(){
   const box=$('#plot');if(!box||!view)return;
   const d=view.data, day=view.mode==='day', all=d?.bars||[];
-  if(!d||!all.length){box.innerHTML=`<div class="empty">${view.err?'抓不到走勢圖':d?'還沒有成交資料':'讀取中…'}</div>`;$('#read').innerHTML='';return}
-  const W=box.clientWidth, H=box.clientHeight, R=54, B=20, VH=Math.round(H*.18), PH=H-B-VH-12, iw=W-R;
+  if(!d||!all.length){box.innerHTML=`<div class="empty">${view.err?'抓不到走勢圖':d?'還沒有成交資料':'讀取中…'}</div>`;$('#read').innerHTML='';$('#latest').hidden=true;return}
+  const W=box.clientWidth, H=box.clientHeight, R=view.c===INDEX?64:54, B=20, VH=Math.round(H*.18), PH=H-B-VH-12, iw=W-R;
   const bars=day?all.slice(-Math.min(all.length,W<500?70:120)):all, prev=d.prev||0;
   const ma=day?MA.filter(m=>maOn().includes(m[0])).map(([n,color])=>({n,color,v:bars.map(b=>{const k=all.indexOf(b);return k<n-1?null:sum(all.slice(k-n+1,k+1),x=>x.c)/n})})):[];
   let lo=Math.min(...bars.map(b=>b.l||b.c)), hi=Math.max(...bars.map(b=>b.h||b.c));
@@ -271,7 +272,9 @@ function draw(){
   const pad=(hi-lo||hi*.01)*.07;lo-=pad;hi+=pad;
   const Y=v=>8+(hi-v)/(hi-lo)*(PH-8), t0=d.start||bars[0].t, step=iw/bars.length;
   const X=day?i=>(i+.5)*step:i=>Math.max(0,Math.min(iw,(bars[i].t-t0)/16200*iw)), last=bars.at(-1), up='#c0392b', dn='#1b7a43';
-  const vm=Math.max(...bars.map(b=>b.v))||1, vy=v=>H-B-v/vm*VH, n1=v=>v.toFixed(1), p=[];
+  // 開盤與收盤集合競價的量常是平常的好幾十倍：當日圖的刻度以一般量為準，超過的畫到頂
+  const vols=bars.map(b=>b.v), top=Math.max(...vols), usual=[...vols].sort((x,y)=>x-y)[Math.floor(vols.length*.95)]*1.6;
+  const vm=(day?top:Math.min(top,usual||top))||1, vy=v=>H-B-Math.min(1,v/vm)*VH, n1=v=>v.toFixed(1), p=[];
   const ticks=!day&&prev?[z,prev,a].filter((v,i,x)=>x.findIndex(y=>Math.abs(Y(y)-Y(v))<13)===i):[0,1,2,3].map(i=>a+(z-a)*i/3);
   ticks.forEach(v=>p.push(`<path d="M0 ${n1(Y(v))}H${iw}" stroke="${v===prev&&!day?'#8b968e':'#e5e7df'}" ${v===prev&&!day?'stroke-dasharray="4 4"':''}/><text x="${iw+6}" y="${n1(Y(v)+4)}">${price(v)}</text>`));
   if(day){
@@ -289,15 +292,26 @@ function draw(){
   mk.forEach(([name,v,color],i)=>{const y=Y(v), inside=v>=lo&&v<=hi, ty=inside?(y<22?y+15:y-5):v>hi?16:PH-4;
     if(inside)p.push(`<path d="M0 ${n1(y)}H${iw}" stroke="${color}" stroke-width="1.5" stroke-dasharray="7 4"/>`);
     p.push(`<text class="lab2" x="${4+i*92}" y="${n1(ty)}" style="fill:${color}">${name} ${price(v)}${inside?'':v>hi?' ▲':' ▼'}</text>`)});
-  p.push('<path id="cur" stroke="#17231d" stroke-width="1" opacity=".55"/>');
+  p.push('<path id="cur" stroke="#17231d" stroke-width="1.5" opacity=".6"/>');
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nameOf(view.c))}${day?'日 K 線圖':'當日走勢圖'}，最新 ${price(last.c)}">${p.join('')}</svg>`;
   const unit=v=>view.c===INDEX?(v/1e8).toFixed(1)+' 億':fmt(v)+' 張';
   const read=i=>{const b=bars[i], ref=day?(all[all.indexOf(b)-1]?.c||0):prev, ch=ref?' '+pct((b.c/ref-1)*100):'';
     $('#read').innerHTML=day?`${mdOf(b.t)} <b>${price(b.c)}</b>${ch}・開${price(b.o)} 高${price(b.h)} 低${price(b.l)}${W<500?'':'・'+unit(b.v)}`:`${clock(b.t)} <b>${price(b.c)}</b>${ch}・${unit(b.v)}`};
-  read(bars.length-1);
-  const svg=box.firstChild, at=e=>{const x=(e.clientX-svg.getBoundingClientRect().left)/svg.getBoundingClientRect().width*W;let k=0;bars.forEach((_,i)=>{if(Math.abs(X(i)-x)<Math.abs(X(k)-x))k=i});hover=true;$('#cur').setAttribute('d',`M${n1(X(k))} 0V${H-B}`);read(k)};
-  svg.onpointermove=svg.onpointerdown=at;
-  svg.onpointerleave=svg.onpointercancel=()=>{hover=false;$('#cur')?.setAttribute('d','');read(bars.length-1)};
+  // 點過的位置會留著（當日、日 K 各記一個，存那一根的時間），更新報價重畫後也在；按「最新」回到最後一筆
+  const v=view, mode=v.mode, svg=box.firstChild;
+  const show=()=>{
+    const t=v.pin[mode], k=bars.findIndex(b=>b.t===t);
+    $('#cur')?.setAttribute('d',k<0?'':`M${n1(X(k))} 0V${H-B}`);
+    read(k<0?bars.length-1:k);$('#latest').hidden=k<0;
+  };
+  const near2=e=>{const q=svg.getBoundingClientRect(), x=(e.clientX-q.left)/q.width*W;let k=0;bars.forEach((_,i)=>{if(Math.abs(X(i)-x)<Math.abs(X(k)-x))k=i});return k};
+  let down=false;
+  const point=(e,pin)=>{const k=near2(e);if(pin){v.pin[mode]=bars[k].t;return show()}$('#cur').setAttribute('d',`M${n1(X(k))} 0V${H-B}`);read(k)};
+  svg.onpointerdown=e=>{down=hover=true;point(e,true)};
+  svg.onpointermove=e=>{hover=true;point(e,down||e.pointerType!=='mouse')};
+  svg.onpointerup=()=>{down=false};
+  svg.onpointerleave=svg.onpointercancel=()=>{down=hover=false;show()};
+  show();
 }
 async function loadChart(quiet){
   const v=view;if(!v)return;
@@ -328,9 +342,9 @@ function table2(){
   $('#dchk').hidden=!list.length;
 }
 function detail(c){
-  hover=false;view={c,mode:get(MODE)==='day'?'day':'now',cache:{},data:null};
+  hover=false;view={c,mode:get(MODE)==='day'?'day':'now',cache:{},data:null,pin:{}};
   $('#dlg').className='wide';
-  $('#dlg').innerHTML=`<h2 id="dhead"></h2><div class="tabs" id="dbar"></div><div class="read" id="read"></div><div id="plot"></div><div id="dtable"></div><div class="act"><label class="chk" id="dchk"><input type="checkbox" data-dates="1" ${get(DATES)!=='0'?'checked':''}>顯示日期</label>${c===INDEX?'':`<button data-watch="${esc(c)}">提醒價</button>`}<button data-close>關閉</button></div>`;
+  $('#dlg').innerHTML=`<h2 id="dhead"></h2><div class="tabs" id="dbar"></div><div class="readrow"><div class="read" id="read"></div><button id="latest" data-latest hidden>最新</button></div><div id="plot"></div><div id="dtable"></div><div class="act"><label class="chk" id="dchk"><input type="checkbox" data-dates="1" ${get(DATES)!=='0'?'checked':''}>顯示日期</label>${c===INDEX?'':`<button data-watch="${esc(c)}">提醒價</button>`}<button data-close>關閉</button></div>`;
   if(!$('#dlg').open)$('#dlg').showModal();
   bar2();loadChart();
 }
@@ -365,6 +379,7 @@ document.addEventListener('click',e=>{
   const m=e.target.closest('[data-mode]'), k=e.target.closest('[data-ma]');
   if(m){view.mode=m.dataset.mode;put(MODE,view.mode);hover=false;bar2();$(`[data-mode="${view.mode}"]`).focus();return loadChart()}
   if(k){const n=+k.dataset.ma, on=maOn();put(MAS,JSON.stringify(on.includes(n)?on.filter(x=>x!==n):[...on,n]));bar2();$(`[data-ma="${n}"]`).focus();return draw()}
+  if(e.target.closest('[data-latest]')){delete view.pin[view.mode];hover=false;return draw()}
   const w=e.target.closest('[data-watch]'), o=e.target.closest('[data-open]'), r=e.target.closest('[data-row]');
   if(w)edit(w.dataset.watch);else if(o)detail(o.dataset.open);else if(r)detail(r.dataset.row);
 });
