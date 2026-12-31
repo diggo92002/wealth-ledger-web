@@ -55,12 +55,26 @@ dialog td{font-size:16px}dialog td.sub{font-size:13px;white-space:normal}dialog 
 form label{display:block;margin:10px 0;color:var(--sub);font-size:14px}
 form input{display:block;width:100%;height:44px;margin-top:4px;padding:0 12px;border:1px solid #c9cec4;border-radius:10px;font:inherit;font-size:16px;color:var(--text)}
 .chk{display:flex;align-items:center;gap:8px;min-height:40px;margin-right:auto;cursor:pointer}.chk input{width:18px;height:18px;margin:0;accent-color:var(--main)}
+dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
+.wide .act{position:sticky;bottom:0;margin:0 -18px;padding:10px 18px;background:#fff;border-top:1px solid var(--line)}
+.tabs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0}
+.tabs button{min-height:36px;padding:0 14px;background:none;border-color:var(--line);color:var(--sub)}
+.tabs button[aria-pressed=true]{background:var(--soft);border-color:var(--main);color:var(--main)}
+.tabs .ma{font-size:13px;padding:0 10px}.tabs .ma i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}.tabs .ma[aria-pressed=false] i{opacity:.35}
+.read{min-height:22px;font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.read b{color:var(--text)}
+#plot{height:290px;margin-bottom:10px}#plot svg{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair;overflow:hidden}
+#plot text{font:12px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;fill:var(--sub)}
+#plot .lab2{paint-order:stroke;stroke:#fff;stroke-width:4px;font-weight:600}
+#plot .empty{display:grid;place-items:center;height:100%}
+.idx{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;width:100%;min-height:64px;margin-bottom:12px;padding:8px 16px;border-radius:14px;background:var(--card);color:var(--text);font-weight:400;text-align:left;box-shadow:0 1px 2px #0001}
+.idx b{font-size:20px}.idx svg{width:100%;height:46px;display:block}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .act{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;border-radius:10px;padding:10px 16px;max-width:90vw;display:none;z-index:9}
 @media(min-width:700px){.lab{display:none}}
-@media(min-width:900px){td{font-size:20px}td .sub{font-size:14px}.now{font-size:26px}.sum{padding:18px 24px}}
+@media(min-width:900px){#plot{height:380px}td{font-size:20px}td .sub{font-size:14px}.now{font-size:26px}.sum{padding:18px 24px}}
 @media(max-width:699px){
+  .tabs{gap:5px}.tabs button{padding:0 11px}.tabs .ma{padding:0 7px}.tabs .d{display:none}.read{font-size:13px}
   .list table,.list tbody{display:block}.list thead{display:none}
   .list tr{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:4px 8px;padding:12px 14px;border-bottom:1px solid var(--line)}
   .list tbody tr:last-child{border-bottom:0}
@@ -79,9 +93,9 @@ form input{display:block;width:100%;height:44px;margin-top:4px;padding:0 12px;bo
 'use strict';
 // 持股只讀不寫：讀同網站財源滾滾存在這台裝置的資料，已連接雲端時再抓最新版。
 // 自選股另存 watch.json，不碰 data.json。這一頁不可寫入「貸款統計-」開頭的任何項目。
-const KEY='貸款統計-資料', TOKEN='貸款統計-權杖', WHO='看板-帳戶', WATCH='看板-自選', DATES='看板-顯示日期';
+const KEY='貸款統計-資料', TOKEN='貸款統計-權杖', WHO='看板-帳戶', WATCH='看板-自選', DATES='看板-顯示日期', MAS='看板-均線', MODE='看板-圖';
 const REPO='https://api.github.com/repos/diggo92002/wealth-ledger/contents/';
-const QUOTE='https://ws.api.cnyes.com/ws/api/v1/quote/quotes/';
+const QUOTE='https://ws.api.cnyes.com/ws/api/v1/quote/quotes/', CHART='https://ws.api.cnyes.com/ws/api/v1/charting/history?', INDEX='TSE01';
 const FAST=30000, SLOW=120000;
 const $=s=>document.querySelector(s), num=v=>Number(v)||0, sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,16 +181,16 @@ const hitOf=x=>{const q=now(x.code);return !q?'':x.low&&q.v<=x.low?'low':x.high&
 /* ---- 報價 ---- */
 let busy=false, again=false, last=0, fails=0;
 async function refresh(){
-  const codes=[...new Set([...(db?db.trades.map(t=>t.stockCode):[]),...watch.map(x=>x.code)])].filter(okCode);
+  const codes=[...new Set([INDEX,...(db?db.trades.map(t=>t.stockCode):[]),...watch.map(x=>x.code)])].filter(okCode);
   if(busy){again=true;return false}
-  if(!codes.length)return false;
   busy=true;last=Date.now();let ok=false;
   try{const got=await fetchQuotes(codes);ok=Object.keys(got).length>0;quotes={...quotes,...got}}catch{}
-  fails=ok?0:fails+1;busy=false;render();if(again){again=false;return refresh()}return ok;
+  fails=ok?0:fails+1;busy=false;render();loadIndex();if(view)loadChart(true);if(again){again=false;return refresh()}return ok;
 }
 // 欄位：200010 代號、200009 名稱、6 成交、11 漲跌、56 漲跌%、12 最高、13 最低、200007 時間（秒）
+const sym=c=>c===INDEX?`TWS:${INDEX}:INDEX`:`TWS:${c}:STOCK`;
 async function fetchQuotes(codes){
-  const r=await fetch(QUOTE+codes.map(c=>`TWS:${c}:STOCK`).join(',')+'?column=G',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+  const r=await fetch(QUOTE+codes.map(sym).join(',')+'?column=G',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw new Error('HTTP '+r.status);
   const j=await r.json(), f=v=>Number.isFinite(v)?v:null, out={};
   (Array.isArray(j.data)?j.data:[]).forEach(x=>{const c=String(x['200010']||''), v=num(x['6']), at=num(x['200007']);
@@ -199,59 +213,160 @@ const priceCell=c=>`<td class="k2"><span class="now ${cls(live(c)?.chg||0)}">${p
 function render(){
   const list=rows(), ids=chosen(), mv=sum(list,x=>x.mv), gain=sum(list,x=>x.gain||0), cost=sum(list,x=>x.cost), days=list.filter(x=>x.day!=null), day=days.length?sum(days,x=>x.day):null;
   const w=watch.map(x=>({...x,hit:hitOf(x)})).sort((a,b)=>!!b.hit-!!a.hit), hits=w.filter(x=>x.hit).length;
-  const q=Object.values(quotes).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))[0];
+  const q=Object.entries(quotes).filter(([c])=>c!==INDEX).map(x=>x[1]).concat(quotes[INDEX]||[]).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))[0];
   $('#when').textContent=!q?(fails?'抓不到報價':''):fails?'抓不到新報價・'+q.time.slice(0,5):q.date!==today()||q.time>='13:30'?'收盤 '+q.date.slice(5):'盤中 '+q.time;
   document.title=(hits?`(${hits}) `:'')+'股票看板';
   const s=v=>(v>0?'+':'')+fmt(v);
   $('#view').innerHTML=(note?`<div class="notice">${esc(note)}</div>`:'')+
-  (!db?'<div class="notice">這台裝置還沒有持股資料。請先到<a href="./">財源滾滾</a>連接雲端同步。</div>':
-  `<div class="who">${accounts().map(a=>`<label><input type="checkbox" data-who="${esc(a.id)}" ${ids.includes(a.id)?'checked':''}>${esc(a.name)}</label>`).join('')}</div>
+  (!db?'<div class="notice">這台裝置還沒有持股資料。請先到<a href="./">財源滾滾</a>連接雲端同步。</div>'+indexCard():
+  `${indexCard()}<div class="who">${accounts().map(a=>`<label><input type="checkbox" data-who="${esc(a.id)}" ${ids.includes(a.id)?'checked':''}>${esc(a.name)}</label>`).join('')}</div>
   <div class="sum"><div><span>市值</span><b>${fmt(mv)}</b></div><div><span>今日損益</span><b>${day==null?'—':s(day)}</b></div><div><span>未實現損益</span><b>${s(gain)}</b><small>${cost?s2(gain/cost*100):''}</small></div></div>
   <h2>持股</h2><div class="list">${list.length?`<table><thead><tr><th>股票</th><th>現價</th><th>今日</th><th>今日區間</th><th>張數・均價</th><th>未實現損益</th></tr></thead><tbody>${list.map(x=>
     `<tr data-row="${esc(x.c)}">${head(x.c)}${priceCell(x.c)}<td class="k4">${range(x.c)}</td><td class="k5">${lot(x.n)}<div class="sub">均 ${price(x.avg)}</div></td><td class="k6">${pl(x.gain)}<div class="sub">${x.gain==null||!x.cost?'':pct(x.gain/x.cost*100)}</div></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${ids.length?'沒有持股':'請勾選要看的帳戶'}</div>`}</div>`)+
   `<h2>自選股<button data-watch="">新增</button></h2><div class="list">${w.length?`<table><thead><tr><th>股票</th><th>現價</th><th>今日</th><th>今日區間</th><th>跌到</th><th>漲到</th></tr></thead><tbody>${w.map(x=>
-    `<tr class="${x.hit?'hit':''}" data-edit="${esc(x.code)}"><td class="k1"><button class="code" data-watch="${esc(x.code)}">${esc(x.code)}</button>${x.hit?` <span class="tag">${x.hit==='low'?'跌到價':'漲到價'}</span>`:''}<div class="sub">${esc(nameOf(x.code))}</div></td>${priceCell(x.code)}<td class="k4">${range(x.code)}</td><td class="k5">${x.low?price(x.low):'—'}<div class="sub lab">跌到</div></td><td class="k6">${x.high?price(x.high):'—'}<div class="sub lab">漲到</div></td></tr>`).join('')}</tbody></table>`:'<div class="empty">尚未加入</div>'}</div>`;
+    `<tr class="${x.hit?'hit':''}" data-row="${esc(x.code)}"><td class="k1"><button class="code" data-open="${esc(x.code)}">${esc(x.code)}</button>${x.hit?` <span class="tag">${x.hit==='low'?'跌到價':'漲到價'}</span>`:''}<div class="sub">${esc(nameOf(x.code))}</div></td>${priceCell(x.code)}<td class="k4">${range(x.code)}</td><td class="k5">${x.low?price(x.low):'—'}<div class="sub lab">跌到</div></td><td class="k6">${x.high?price(x.high):'—'}<div class="sub lab">漲到</div></td></tr>`).join('')}</tbody></table>`:'<div class="empty">尚未加入</div>'}</div>`;
 }
 const s2=v=>(v>0?'+':'')+v.toFixed(2)+'%';
-// 點持股：勾選帳戶的買賣，同樣買賣別與價格合併成一列，價格低到高；下面列出誰、哪天、幾張
-function detail(c){
-  const ids=chosen(), p=now(c), map=new Map(), dates=get(DATES)!=='0', who=id=>accounts().find(a=>a.id===id)?.name||'';
-  db.trades.filter(t=>ids.includes(t.accountId)&&t.stockCode===c&&ready(t)).sort((a,b)=>String(a.date).localeCompare(String(b.date))||ids.indexOf(a.accountId)-ids.indexOf(b.accountId)).forEach(t=>{
+/* ---- 走勢圖 ---- */
+// 資料由新到舊，統一轉成由舊到新；t 是秒
+async function history(c,day){
+  const n=Math.floor(Date.now()/1000), r=await fetch(CHART+(day?`resolution=D&symbol=${sym(c)}&from=${n}&to=${n-86400*330}`:`resolution=1&symbol=${sym(c)}&quote=1`),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const d=(await r.json()).data||{}, bars=(d.t||[]).map((t,i)=>({t,o:num(d.o[i]),h:num(d.h[i]),l:num(d.l[i]),c:num(d.c[i]),v:num(d.v[i])})).filter(b=>b.c>0).sort((a,b)=>a.t-b.t);
+  return {bars,prev:num(d.quote?.['21']),start:d.session?.[0]?.[0]||0};
+}
+const clock=t=>stamp(t*1000)[1].slice(0,5), mdOf=t=>stamp(t*1000)[0].slice(5);
+let idx=null;
+async function loadIndex(){try{idx=await history(INDEX);const e=$('#idx');if(e)e.outerHTML=indexCard()}catch{}}
+function indexCard(){
+  const q=quotes[INDEX];if(!q)return '';
+  let g='';
+  if(idx?.bars.length>1&&idx.prev){
+    const b=idx.bars, t0=idx.start||b[0].t, lo=Math.min(idx.prev,...b.map(x=>x.c)), hi=Math.max(idx.prev,...b.map(x=>x.c)), X=t=>((t-t0)/16200*300).toFixed(1), Y=v=>(43-(v-lo)/(hi-lo||1)*40).toFixed(1);
+    g=`<svg viewBox="0 0 300 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${Y(idx.prev)}H300" stroke="#b9c2bb" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><path d="M${b.map(x=>X(x.t)+' '+Y(x.c)).join('L')}" fill="none" stroke="${b.at(-1).c>=idx.prev?'#c0392b':'#1b7a43'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  return `<button class="idx" id="idx" data-open="${INDEX}"><span><span class="sub">加權指數</span><br><b class="${cls(q.chg||0)}">${price(q.v)}</b> ${pct(q.pct)}</span>${g||'<span></span>'}</button>`;
+}
+const MA=[[5,'#a8730a'],[20,'#2f6da8'],[60,'#8a4f9e']];
+const maOn=()=>{try{const x=JSON.parse(get(MAS));if(Array.isArray(x))return x}catch{}return MA.map(m=>m[0])};
+let view=null, hover=false;
+// 圖上的參考線：均價（勾選帳戶）與提醒價
+function marks(c){
+  const h=rows().find(x=>x.c===c), w=watch.find(x=>x.code===c);
+  return [h&&['均價',h.avg,'#a35f00'],w?.low&&['跌到',w.low,'#3f5f86'],w?.high&&['漲到',w.high,'#3f5f86']].filter(Boolean);
+}
+function draw(){
+  const box=$('#plot');if(!box||!view)return;
+  const d=view.data, day=view.mode==='day', all=d?.bars||[];
+  if(!d||!all.length){box.innerHTML=`<div class="empty">${view.err?'抓不到走勢圖':d?'還沒有成交資料':'讀取中…'}</div>`;$('#read').innerHTML='';return}
+  const W=box.clientWidth, H=box.clientHeight, R=54, B=20, VH=Math.round(H*.18), PH=H-B-VH-12, iw=W-R;
+  const bars=day?all.slice(-Math.min(all.length,W<500?70:120)):all, prev=d.prev||0;
+  const ma=day?MA.filter(m=>maOn().includes(m[0])).map(([n,color])=>({n,color,v:bars.map(b=>{const k=all.indexOf(b);return k<n-1?null:sum(all.slice(k-n+1,k+1),x=>x.c)/n})})):[];
+  let lo=Math.min(...bars.map(b=>b.l||b.c)), hi=Math.max(...bars.map(b=>b.h||b.c));
+  if(!day&&prev){lo=Math.min(lo,prev);hi=Math.max(hi,prev)}
+  ma.forEach(m=>m.v.forEach(v=>{if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}));
+  // 參考線離得不遠就把範圍拉大一起畫，太遠就只在邊緣標示，免得走勢被壓扁
+  const span=(hi-lo)||hi*.01, near=span*(day?.25:.7), a=lo, z=hi, mk=marks(view.c);
+  mk.forEach(([,v])=>{if(v>=a-near&&v<=z+near){lo=Math.min(lo,v);hi=Math.max(hi,v)}});
+  const pad=(hi-lo||hi*.01)*.07;lo-=pad;hi+=pad;
+  const Y=v=>8+(hi-v)/(hi-lo)*(PH-8), t0=d.start||bars[0].t, step=iw/bars.length;
+  const X=day?i=>(i+.5)*step:i=>Math.max(0,Math.min(iw,(bars[i].t-t0)/16200*iw)), last=bars.at(-1), up='#c0392b', dn='#1b7a43';
+  const vm=Math.max(...bars.map(b=>b.v))||1, vy=v=>H-B-v/vm*VH, n1=v=>v.toFixed(1), p=[];
+  const ticks=!day&&prev?[z,prev,a].filter((v,i,x)=>x.findIndex(y=>Math.abs(Y(y)-Y(v))<13)===i):[0,1,2,3].map(i=>a+(z-a)*i/3);
+  ticks.forEach(v=>p.push(`<path d="M0 ${n1(Y(v))}H${iw}" stroke="${v===prev&&!day?'#8b968e':'#e5e7df'}" ${v===prev&&!day?'stroke-dasharray="4 4"':''}/><text x="${iw+6}" y="${n1(Y(v)+4)}">${price(v)}</text>`));
+  if(day){
+    let m='';bars.forEach((b,i)=>{const k=mdOf(b.t).slice(0,2);if(m&&k!==m&&X(i)>20&&X(i)<iw-20)p.push(`<path d="M${n1(X(i))} 0V${H-B}" stroke="#f0f1ea"/><text x="${n1(X(i))}" y="${H-5}" text-anchor="middle">${+k}月</text>`);m=k});
+    const w=Math.max(1.5,step*.66);
+    bars.forEach((b,i)=>{const col=b.c>=b.o?up:dn, x=X(i), y=Math.min(Y(b.o),Y(b.c));p.push(`<path d="M${n1(x)} ${n1(Y(b.h))}V${n1(Y(b.l))}" stroke="${col}"/><rect x="${n1(x-w/2)}" y="${n1(y)}" width="${n1(w)}" height="${n1(Math.max(1,Math.abs(Y(b.o)-Y(b.c))))}" fill="${col}"/><rect x="${n1(x-w/2)}" y="${n1(vy(b.v))}" width="${n1(w)}" height="${n1(H-B-vy(b.v))}" fill="${col}" opacity=".45"/>`)});
+    ma.forEach(m=>{const q=m.v.map((v,i)=>v==null?null:n1(X(i))+' '+n1(Y(v))).filter(Boolean);if(q.length>1)p.push(`<path d="M${q.join('L')}" fill="none" stroke="${m.color}" stroke-width="1.6"/>`)});
+  }else{
+    const col=last.c>=(prev||bars[0].o)?up:dn, q=bars.map((b,i)=>n1(X(i))+' '+n1(Y(b.c)));
+    [9,10,11,12,13].forEach(h=>{const x=(h-9)*3600/16200*iw;p.push(`<path d="M${n1(x)} 0V${H-B}" stroke="#f0f1ea"/><text x="${n1(x)}" y="${H-5}" text-anchor="${h===9?'start':'middle'}">${h}:00</text>`)});
+    p.push(`<path d="M${q.join('L')}L${n1(X(bars.length-1))} ${n1(Y(prev||a))}L${n1(X(0))} ${n1(Y(prev||a))}Z" fill="${col}" opacity=".09"/>`);
+    const w=Math.max(1,iw/270*.7);bars.forEach((b,i)=>p.push(`<rect x="${n1(X(i)-w/2)}" y="${n1(vy(b.v))}" width="${n1(w)}" height="${n1(H-B-vy(b.v))}" fill="${b.c>=(i?bars[i-1].c:b.o)?up:dn}" opacity=".5"/>`));
+    p.push(`<path d="M${q.join('L')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/><circle cx="${n1(X(bars.length-1))}" cy="${n1(Y(last.c))}" r="3.5" fill="${col}"/>`);
+  }
+  mk.forEach(([name,v,color],i)=>{const y=Y(v), inside=v>=lo&&v<=hi, ty=inside?(y<22?y+15:y-5):v>hi?16:PH-4;
+    if(inside)p.push(`<path d="M0 ${n1(y)}H${iw}" stroke="${color}" stroke-width="1.5" stroke-dasharray="7 4"/>`);
+    p.push(`<text class="lab2" x="${4+i*92}" y="${n1(ty)}" style="fill:${color}">${name} ${price(v)}${inside?'':v>hi?' ▲':' ▼'}</text>`)});
+  p.push('<path id="cur" stroke="#17231d" stroke-width="1" opacity=".55"/>');
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nameOf(view.c))}${day?'日 K 線圖':'當日走勢圖'}，最新 ${price(last.c)}">${p.join('')}</svg>`;
+  const unit=v=>view.c===INDEX?(v/1e8).toFixed(1)+' 億':fmt(v)+' 張';
+  const read=i=>{const b=bars[i], ref=day?(all[all.indexOf(b)-1]?.c||0):prev, ch=ref?' '+pct((b.c/ref-1)*100):'';
+    $('#read').innerHTML=day?`${mdOf(b.t)} <b>${price(b.c)}</b>${ch}・開${price(b.o)} 高${price(b.h)} 低${price(b.l)}${W<500?'':'・'+unit(b.v)}`:`${clock(b.t)} <b>${price(b.c)}</b>${ch}・${unit(b.v)}`};
+  read(bars.length-1);
+  const svg=box.firstChild, at=e=>{const x=(e.clientX-svg.getBoundingClientRect().left)/svg.getBoundingClientRect().width*W;let k=0;bars.forEach((_,i)=>{if(Math.abs(X(i)-x)<Math.abs(X(k)-x))k=i});hover=true;$('#cur').setAttribute('d',`M${n1(X(k))} 0V${H-B}`);read(k)};
+  svg.onpointermove=svg.onpointerdown=at;
+  svg.onpointerleave=svg.onpointercancel=()=>{hover=false;$('#cur')?.setAttribute('d','');read(bars.length-1)};
+}
+async function loadChart(quiet){
+  const v=view;if(!v)return;
+  if(!quiet){v.data=v.cache[v.mode]||null;v.err=false;draw()}
+  head2();table2();
+  const mode=v.mode;
+  try{const d=await history(v.c,mode==='day');v.cache[mode]=d;if(view!==v||v.mode!==mode)return;v.data=d;v.err=false}
+  catch{if(view!==v||v.mode!==mode)return;v.err=!v.data}
+  // 正在滑動看價格時先不重畫
+  if(!hover)draw();
+}
+const head2=()=>{const c=view.c, q=live(c);$('#dhead').innerHTML=`<span>${c===INDEX?'加權指數':esc(c+' '+nameOf(c))}</span><span class="now ${cls(q?.chg||0)}">${price(now(c)?.v)} <small class="sub">${pct(q?.pct)}</small></span>`};
+function bar2(){
+  const on=maOn();
+  $('#dbar').innerHTML=[['now','當日'],['day','日 K']].map(([k,t])=>`<button data-mode="${k}" aria-pressed="${view.mode===k}">${t}</button>`).join('')+
+    (view.mode==='day'?MA.map(([n,col])=>`<button class="ma" data-ma="${n}" aria-pressed="${on.includes(n)}"><i style="background:${col}"></i>${n}<span class="d"> 日</span></button>`).join(''):'');
+}
+// 勾選帳戶的買賣：同樣買賣別與價格合併成一列，價格低到高；下面列出誰、哪天、幾張
+function table2(){
+  const c=view.c, ids=chosen(), p=now(c), map=new Map(), dates=get(DATES)!=='0', who=id=>accounts().find(a=>a.id===id)?.name||'';
+  (db?db.trades:[]).filter(t=>ids.includes(t.accountId)&&t.stockCode===c&&ready(t)).sort((a,b)=>String(a.date).localeCompare(String(b.date))||ids.indexOf(a.accountId)-ids.indexOf(b.accountId)).forEach(t=>{
     const k=(t.side==='sell'?'s':'b')+num(t.price), g=map.get(k)||{sell:t.side==='sell',price:num(t.price),n:0,lots:new Map()};
     // 同一人同一天的也合成一筆；不看日期時同一人合成一筆
     const l=t.accountId+'|'+(dates?t.date||'':'');g.lots.set(l,(g.lots.get(l)||0)+num(t.shares));g.n+=num(t.shares);map.set(k,g);
   });
   const list=[...map.values()].sort((a,b)=>a.price-b.price||a.sell-b.sell), day=d=>!d?'日期未填':d.slice(0,4)===today().slice(0,4)?d.slice(5):d;
-  $('#dlg').innerHTML=`<h2>${esc(c+' '+nameOf(c))}<span class="now">${price(p?.v)}</span></h2><table><thead><tr><th>價格</th><th>股數</th><th>漲跌</th></tr></thead><tbody>${list.map(g=>`<tr class="lot"><td><b>${price(g.price)}</b>${g.sell?' <span class="sub">賣出</span>':''}</td><td>${lot(g.n)}</td><td>${g.sell||!p?'—':pct((p.v/g.price-1)*100)}</td></tr><tr class="who2"><td colspan="3" class="sub">${!dates&&ids.length<2?'':[...g.lots].map(([k,n])=>{const [id,d]=k.split('|');return `<span>${esc(who(+id))}${dates?' '+esc(day(d)):''}${g.lots.size>1?'・'+lot(n):''}</span>`}).join('')}</td></tr>`).join('')}</tbody></table><div class="act"><label class="chk"><input type="checkbox" data-dates="${esc(c)}" ${dates?'checked':''}>顯示日期</label><button data-close>關閉</button></div>`;
-  if(!$('#dlg').open)$('#dlg').showModal();
+  $('#dtable').innerHTML=!list.length?'':`<table><thead><tr><th>價格</th><th>股數</th><th>漲跌</th></tr></thead><tbody>${list.map(g=>`<tr class="lot"><td><b>${price(g.price)}</b>${g.sell?' <span class="sub">賣出</span>':''}</td><td>${lot(g.n)}</td><td>${g.sell||!p?'—':pct((p.v/g.price-1)*100)}</td></tr><tr class="who2"><td colspan="3" class="sub">${!dates&&ids.length<2?'':[...g.lots].map(([k,n])=>{const [id,d]=k.split('|');return `<span>${esc(who(+id))}${dates?' '+esc(day(d)):''}${g.lots.size>1?'・'+lot(n):''}</span>`}).join('')}</td></tr>`).join('')}</tbody></table>`;
+  $('#dchk').hidden=!list.length;
 }
+function detail(c){
+  hover=false;view={c,mode:get(MODE)==='day'?'day':'now',cache:{},data:null};
+  $('#dlg').className='wide';
+  $('#dlg').innerHTML=`<h2 id="dhead"></h2><div class="tabs" id="dbar"></div><div class="read" id="read"></div><div id="plot"></div><div id="dtable"></div><div class="act"><label class="chk" id="dchk"><input type="checkbox" data-dates="1" ${get(DATES)!=='0'?'checked':''}>顯示日期</label>${c===INDEX?'':`<button data-watch="${esc(c)}">提醒價</button>`}<button data-close>關閉</button></div>`;
+  if(!$('#dlg').open)$('#dlg').showModal();
+  bar2();loadChart();
+}
+$('#dlg').addEventListener('close',()=>{view=null;hover=false});
+addEventListener('resize',()=>{if(view)draw()});
 function edit(code){
   const old=watch.find(x=>x.code===code);
-  $('#dlg').innerHTML=`<h2>${old?esc(code+' '+nameOf(code)):'新增自選股'}</h2><form>${old?'':'<label>股票代號<input name="code" required autocomplete="off" autocapitalize="characters"></label>'}
+  view=null;$('#dlg').className='';
+  $('#dlg').innerHTML=`<h2>${code?esc(code+' '+nameOf(code)):'新增自選股'}</h2><form>${code?'':'<label>股票代號<input name="code" required autocomplete="off" autocapitalize="characters"></label>'}
   <div class="two"><label>跌到多少提醒<input name="low" type="number" step="any" min="0" inputmode="decimal" value="${old?.low||''}"></label><label>漲到多少提醒<input name="high" type="number" step="any" min="0" inputmode="decimal" value="${old?.high||''}"></label></div>
   <div class="act">${old?'<button type="button" class="del" data-drop style="margin-right:auto">移除</button>':''}<button type="button" data-close>取消</button><button class="solid">儲存</button></div></form>`;
   const f=$('#dlg form'), run=async(change,done)=>{f.querySelectorAll('button').forEach(b=>b.disabled=true);
     try{await saveWatch(change);$('#dlg').close();render();toast(done);refresh()}catch(e){toast('沒有存成功：'+(e.message==='Failed to fetch'?'連不上網路':e.message));f.querySelectorAll('button').forEach(b=>b.disabled=false)}};
   f.onsubmit=async e=>{
     e.preventDefault();
-    const c=old?code:clean(f.elements.code.value), low=num(f.elements.low.value), high=num(f.elements.high.value);
+    const c=code||clean(f.elements.code.value), low=num(f.elements.low.value), high=num(f.elements.high.value);
     if(!okCode(c))return toast('代號格式不對');
     if(low&&high&&low>=high)return toast('「跌到」要比「漲到」低');
-    if(!old&&watch.some(x=>x.code===c))return toast('已經在自選股裡');
-    if(!old){try{const got=await fetchQuotes([c]);if(!got[c])return toast('查不到這個代號');quotes={...quotes,...got}}catch{return toast('抓不到報價，請稍後再試')}}
+    if(!code&&watch.some(x=>x.code===c))return toast('已經在自選股裡');
+    if(!code){try{const got=await fetchQuotes([c]);if(!got[c])return toast('查不到這個代號');quotes={...quotes,...got}}catch{return toast('抓不到報價，請稍後再試')}}
     run(l=>[...l.filter(x=>x.code!==c),{code:c,low,high}],'已儲存');
   };
   if(old)f.querySelector('[data-drop]').onclick=()=>run(l=>l.filter(x=>x.code!==code),'已移除');
-  $('#dlg').showModal();
+  if(!$('#dlg').open)$('#dlg').showModal();
 }
 document.addEventListener('change',e=>{
-  if(e.target.dataset.dates){put(DATES,e.target.checked?'1':'0');detail(e.target.dataset.dates);$('#dlg [data-dates]').focus();return}
+  if(e.target.dataset.dates){put(DATES,e.target.checked?'1':'0');table2();return}
   if(!e.target.dataset.who)return;
   put(WHO,JSON.stringify(accounts().filter(a=>document.querySelector(`[data-who="${a.id}"]`).checked).map(a=>a.id)));const id=e.target.dataset.who;render();document.querySelector(`[data-who="${id}"]`)?.focus()});
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-close]'))return $('#dlg').close();
-  const w=e.target.closest('[data-watch]'), r=e.target.closest('[data-row]'), d=e.target.closest('[data-edit]');
-  if(w)edit(w.dataset.watch);else if(r)detail(r.dataset.row);else if(d)edit(d.dataset.edit);
+  const m=e.target.closest('[data-mode]'), k=e.target.closest('[data-ma]');
+  if(m){view.mode=m.dataset.mode;put(MODE,view.mode);hover=false;bar2();$(`[data-mode="${view.mode}"]`).focus();return loadChart()}
+  if(k){const n=+k.dataset.ma, on=maOn();put(MAS,JSON.stringify(on.includes(n)?on.filter(x=>x!==n):[...on,n]));bar2();$(`[data-ma="${n}"]`).focus();return draw()}
+  const w=e.target.closest('[data-watch]'), o=e.target.closest('[data-open]'), r=e.target.closest('[data-row]');
+  if(w)edit(w.dataset.watch);else if(o)detail(o.dataset.open);else if(r)detail(r.dataset.row);
 });
 $('#go').onclick=async()=>{const b=$('#go');b.disabled=true;b.textContent='更新中';await pull();const ok=await refresh();b.disabled=false;b.textContent='更新';render();toast(ok?'已更新':'抓不到報價，仍顯示上次的價格')};
 loadLocal();render();refresh();
