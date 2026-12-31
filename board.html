@@ -87,6 +87,8 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
   .list td.k1{order:1}.list td.k2{order:2}.list td.k3{order:3}.list td.k5{order:4;text-align:left}.list td.k6{order:5}.list td.k4{order:6}
   .now{font-size:21px;line-height:1.2}.range{width:76px}
 }
+/* 手指或滑鼠操作時，按鈕與勾選框不顯示焦點框；鍵盤操作才顯示 */
+html:not(.kbd) :is(button,a,summary,input[type=checkbox]):is(:focus,:focus-visible){outline:0}
 </style>
 </head>
 <body>
@@ -94,6 +96,11 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 <main id="view"></main>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script>
+// 重畫後把焦點放回原本的按鈕，只給鍵盤操作用；手指或滑鼠點的不放，否則會留下一圈黑框
+let byKey=false;
+const setKey=v=>{byKey=v;document.documentElement.classList.toggle('kbd',v)};
+addEventListener('keydown',()=>setKey(true),true);addEventListener('pointerdown',()=>setKey(false),true);
+const refocus=el=>{if(byKey)el?.focus({preventScroll:true})};
 // 色系跟著財源滾滾的設定走，這一頁只讀不寫；從上一頁回來或另一個分頁改了也會跟著換
 const applyTheme=()=>{let v='';try{v=localStorage.getItem('貸款統計-色系')||''}catch{}document.documentElement.setAttribute('data-theme',['navy','green'].includes(v)?v:'bronze')};
 applyTheme();addEventListener('pageshow',applyTheme);addEventListener('storage',applyTheme);
@@ -380,12 +387,12 @@ function edit(code){
 document.addEventListener('change',e=>{
   if(e.target.dataset.dates){put(DATES,e.target.checked?'1':'0');table2();return}
   if(!e.target.dataset.who)return;
-  put(WHO,JSON.stringify(accounts().filter(a=>document.querySelector(`[data-who="${a.id}"]`).checked).map(a=>a.id)));const id=e.target.dataset.who;render();document.querySelector(`[data-who="${id}"]`)?.focus()});
+  put(WHO,JSON.stringify(accounts().filter(a=>document.querySelector(`[data-who="${a.id}"]`).checked).map(a=>a.id)));const id=e.target.dataset.who;render();refocus(document.querySelector(`[data-who="${id}"]`))});
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-close]'))return $('#dlg').close();
   const m=e.target.closest('[data-mode]'), k=e.target.closest('[data-ma]');
-  if(m){view.mode=m.dataset.mode;put(MODE,view.mode);hover=false;bar2();$(`[data-mode="${view.mode}"]`).focus();return loadChart()}
-  if(k){const n=+k.dataset.ma, on=maOn();put(MAS,JSON.stringify(on.includes(n)?on.filter(x=>x!==n):[...on,n]));bar2();$(`[data-ma="${n}"]`).focus();return draw()}
+  if(m){view.mode=m.dataset.mode;put(MODE,view.mode);hover=false;bar2();refocus($(`[data-mode="${view.mode}"]`));return loadChart()}
+  if(k){const n=+k.dataset.ma, on=maOn();put(MAS,JSON.stringify(on.includes(n)?on.filter(x=>x!==n):[...on,n]));bar2();refocus($(`[data-ma="${n}"]`));return draw()}
   if(e.target.closest('[data-latest]')){delete view.pin[view.mode];hover=false;return draw()}
   const w=e.target.closest('[data-watch]'), o=e.target.closest('[data-open]'), r=e.target.closest('[data-row]');
   if(w)edit(w.dataset.watch);else if(o)detail(o.dataset.open);else if(r)detail(r.dataset.row);

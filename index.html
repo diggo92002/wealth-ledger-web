@@ -208,7 +208,7 @@ h2 small{display:block;margin-top:2px;font-size:13px;font-weight:normal;color:va
 #viewers{display:flex;gap:4px;align-items:center}
 #viewers button.on{background:var(--main);color:#fff}
 #form label.chk{display:flex;align-items:center;gap:8px;min-height:36px}
-#form label.chk input{width:18px;height:18px;margin:0;flex:none}
+#form label.chk input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--main)}
 /* 顯示項目很長，標題與按鈕固定在視窗最上面 */
 dialog:has(.pickhead){padding:0 16px 16px}
 #form .pickhead{grid-column:1/-1;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:0 -16px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}
@@ -283,30 +283,31 @@ table.ledger td .label{font-size:12px;line-height:1.4;margin-top:2px}
 table.holds td:first-child{min-width:5.5em}
 /* 看板是另一頁，放在分頁列上，外觀和分頁相同 */
 nav #tabs a{display:inline-flex;align-items:center;border-radius:999px;text-decoration:none;white-space:nowrap}@media print{nav a{display:none}}
-button.code{min-height:0;padding:0;background:none;border:0;color:var(--main);font:inherit;font-weight:bold;text-align:left;text-decoration:underline;text-underline-offset:3px}
+button.code{min-height:0;padding:2px 0;background:none;border:0;color:var(--main);font:inherit;font-weight:bold;text-align:left;text-decoration:underline;text-underline-offset:3px}
 button.sort{min-height:32px;padding:0 0 0 8px;background:none;border:0;color:var(--main);font:inherit;font-weight:bold}
 .mini{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:6px;min-width:56px;overflow:hidden}.mini i{display:block;height:100%}
 .cover{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
 .cover .pct{font-size:52px;line-height:1;font-weight:800;letter-spacing:-1px;color:var(--main)}
 .meter{margin:12px 0}.meter .mhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .meter .track{height:14px;border-radius:7px;background:var(--line);margin-top:6px;overflow:hidden}.meter .track i{display:block;height:100%;border-radius:7px}
-details.help{margin:10px 0 2px}details.help>summary{display:inline-block;cursor:pointer;list-style:none;font-size:13px;color:var(--main);background:var(--soft);border-radius:999px;padding:3px 12px}
+details.help{margin:10px 0 2px}details.help>summary{display:inline-block;cursor:pointer;list-style:none;font-size:13px;color:var(--main);background:var(--soft);border-radius:999px;padding:6px 14px;line-height:20px}
 details.help>summary::-webkit-details-marker{display:none}details.help>summary::before{content:'＋ '}details.help[open]>summary::before{content:'－ '}
 details.help>.label,details.help>.chips{margin-top:8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:36px;font-size:14px;padding:4px 12px}
 /* 股票帳戶 */
 .split{display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;margin-top:6px}.split b{color:var(--text);font-size:14px}.split br{display:none}
 button.hide{min-height:32px;margin:-6px 0 -6px 4px;padding:0 8px;font-size:13px;font-weight:normal;color:var(--sub);background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:3px}.back{display:flex;flex-wrap:wrap;gap:0 8px;margin:6px 0 0 -8px}.back button.hide{margin:0}
-.other{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}.other .chips{gap:4px 16px}
+.other{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}.other .chips{gap:4px 16px}.other .chips button{padding-left:0;padding-right:0}
+.title .big,.title>b{white-space:nowrap}
 .lots td:last-child{padding-right:0;padding-left:4px;width:1%}.lots td:last-child button{min-height:36px;padding:0 10px;font-size:14px;white-space:nowrap}
 .more>summary{cursor:pointer;padding:12px 0;color:var(--main);font-size:14px;font-weight:600}
 /* 手機：占比移到每檔的第二排，不用左右滑 */
 @media(max-width:640px){
   table.holds,table.holds thead,table.holds tbody{display:block}
-  table.holds tr{display:grid;grid-template-columns:1.25fr .8fr 1.05fr 1.1fr;border-bottom:1px solid var(--line)}
+  table.holds tr{display:grid;grid-template-columns:1.1fr 1fr 1.05fr .95fr;border-bottom:1px solid var(--line)}
   table.holds thead tr{border-bottom:2px solid var(--main)}table.holds tr.sum{border-top:2px solid var(--main);border-bottom:0;background:var(--soft)}
   table.holds th,table.holds td,table.holds tr.sum td{border:0;padding:8px 4px;min-width:0}
-  table.holds th:last-child{display:none}
+  table.holds th:last-child{display:none}table.holds td .label{white-space:nowrap}table.holds td:first-child .label,table.holds td:last-child .label{white-space:normal}
   table.holds td:last-child{grid-column:1/-1;padding-top:0;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
   table.holds td:last-child .mini{flex:1 1 60px;margin:0}table.holds td:last-child div.label{flex:1 1 100%}
   .split{display:grid;grid-template-columns:1fr 1fr}.split br{display:inline}
@@ -338,7 +339,7 @@ table.slim td .alt,table.slim td .del{min-height:32px;margin-top:4px}
 .cols .plot u{position:absolute;left:0;right:0;bottom:0;border-top:2px solid var(--debit,#5f6b7d);text-decoration:none;pointer-events:none;z-index:1}.cols .plot u b{position:absolute;right:0;bottom:100%;margin-bottom:2px;font-size:12px;line-height:18px;color:var(--debit,#5f6b7d)}.legend .k.debit{height:0;border-radius:0;background:none;border-top:2px solid var(--debit,#5f6b7d);vertical-align:4px}
 .cols .plot em{font-style:normal;font-size:12px;line-height:18px;color:var(--text);font-weight:bold;white-space:nowrap}
 .cols .tick{font-size:12px;line-height:18px}.cols .yr{font-size:11px;line-height:14px;min-height:14px;font-weight:normal}
-.pick{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.mhead.pick{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
 /* 自選背景圖：整頁鋪淡淡一層，總覽最上面放清楚的橫幅 */
 html.pic body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--pic) center/cover no-repeat;opacity:.15;pointer-events:none}
 .banner{height:clamp(130px,24vw,220px);margin-top:14px;border-radius:12px;background:var(--pic) 50% var(--picy,50%)/cover no-repeat;box-shadow:0 1px 3px rgba(35,31,27,.12)}
@@ -354,6 +355,8 @@ table.cash tr:nth-last-child(2) td{border-bottom:0}table.cash td:last-child{min-
 @media(min-width:641px){nav .file{white-space:nowrap}#viewers{flex-wrap:wrap}section{scroll-margin-top:104px}}
 @media(min-width:901px){nav .wrap{flex-wrap:wrap}nav #tabs{flex:none}}
 .demo-bar{background:var(--warn);color:#fff;text-align:center;font-size:14px;padding:6px 12px}
+/* 手指或滑鼠操作時，按鈕與勾選框不顯示焦點框；鍵盤操作才顯示 */
+html:not(.kbd) :is(button,a,summary,input[type=checkbox]):is(:focus,:focus-visible){outline:0}
 </style>
 </head>
 <body>
@@ -375,6 +378,11 @@ table.cash tr:nth-last-child(2) td{border-bottom:0}table.cash td:last-child{min-
 <dialog id="dlg"><form id="form" method="dialog"></form></dialog>
 <div id="toast"></div>
 <script>
+// 重畫後把焦點放回原本的按鈕，只給鍵盤操作用；手指或滑鼠點的不放，否則會留下一圈黑框
+let byKey=false;
+const setKey=v=>{byKey=v;document.documentElement.classList.toggle('kbd',v)};
+addEventListener('keydown',()=>setKey(true),true);addEventListener('pointerdown',()=>setKey(false),true);
+const refocus=el=>{if(byKey)el?.focus({preventScroll:true})};
 const DEMO_DATA=null;
 'use strict';
 const KEY='貸款統計-資料', DIRTY='貸款統計-未匯出';
@@ -986,7 +994,7 @@ function spending(){
     (cats.length<2?[]:cats).map(c=>{const v=total(f=>(f.category||'其他')===c);return line(esc(c),yuan(v))+bar([[all?v/all*100:0,COLORS[0]]])}).join('')+
     (payers.length>1||cats.length>1?`<div class="label" style="margin-top:14px">每一筆支出</div>`:'')+
     recent('fees',byDate(list).map(feeItem))+
-    (auto.length+moved.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer">貸款帳戶扣款 ${auto.length+moved.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount))+sum(moved,t=>num(t.fee)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}${byDate(moved).map(t=>item('轉出費用',esc(t.date)+'・轉到 '+esc(partyName(t.toParty)),yuan(num(t.fee))+`<button class="alt" data-edit="transfers" data-id="${t.id}">編輯</button>`)).join('')}</details>`:''),
+    (auto.length+moved.length?`<details data-fold="autofees" ${opened.has('autofees')?'open':''} style="margin-top:12px"><summary class="label" style="cursor:pointer;padding:8px 0">貸款帳戶扣款 ${auto.length+moved.length} 筆，共 ${fmt(sum(auto,f=>num(f.amount))+sum(moved,t=>num(t.fee)))} 元（不計入上方總額）</summary>${byDate(auto).map(feeItem).join('')}${byDate(moved).map(t=>item('轉出費用',esc(t.date)+'・轉到 '+esc(partyName(t.toParty)),yuan(num(t.fee))+`<button class="alt" data-edit="transfers" data-id="${t.id}">編輯</button>`)).join('')}</details>`:''),
     addBtn('fees','新增支出'));
 }
 function loanSection(allocCard){
@@ -1107,7 +1115,7 @@ function accountCard(x,i){
     `<h2><span>持股${held.length?`<small>${pricing?'現價更新中…':'現價：'+esc(priceWhen(newest))}</small>`:''}</span><span class="right">${held.length?'<button type="button" class="alt" data-quote="1">更新現價</button>':''}<button class="alt" data-budget="${a.id}">${num(a.budget)?'修改':'設定'}動用上限</button></span></h2>`+(priceError?`<div class="notice">${esc(priceError)}</div>`:'')+
     budgetBlock(a,x,held)+
     (held.length?(()=>{const cap=num(a.budget), base=cap||x.mv+x.cash, rows=held.map(([c,n])=>{const p=priceOf(c), value=n*p.v, part=cap?heldCost(a.id,c,n):value, pct=base?part/base*100:0, lim=num(a.limits?.[c]);
-        return [`${codeBtn(a.id,c)}<div class="label">${esc(stockName(c))}</div>`,lotText(n)+`<div class="label">均 ${price(avgPrice(a.id,c))}</div>`,fmt(value)+`<div class="label">${p.est?'未更新':'@ '+price(p.v)}</div>${dayPct(c)==null?'':`<div class="label">今日 ${signed(dayPct(c),2)}</div>`}`,gainText(unrealized(a.id,c,n))+(heldCost(a.id,c,n)>0?`<div class="label">${signed(unrealized(a.id,c,n)/heldCost(a.id,c,n)*100,2)}</div>`:''),
+        return [`${codeBtn(a.id,c)}<div class="label">${esc(stockName(c))}</div>`,lotText(n)+`<div class="label">均 ${price(Math.round(avgPrice(a.id,c)*100)/100)}</div>`,fmt(value)+`<div class="label">${p.est?'未更新':'@ '+price(p.v)}</div>${dayPct(c)==null?'':`<div class="label">今日 ${signed(dayPct(c),2)}</div>`}`,gainText(unrealized(a.id,c,n))+(heldCost(a.id,c,n)>0?`<div class="label">${signed(unrealized(a.id,c,n)/heldCost(a.id,c,n)*100,2)}</div>`:''),
           `${pctText(part,base)}${lim?`<span class="label">／${lim}%</span>`:''}${mini(pct,colorOf(i),lim&&pct>lim)}${lim?`<div class="label">${limitNote(a,c,part,base).replace(/^・上限 [\d.]+%・/,'')}</div>`:''}`]});
       const u=sum(held,([c,n])=>unrealized(a.id,c,n)), k=sum(held,([c,n])=>heldCost(a.id,c,n)), all=cap?k:x.mv;
       rows.push(Object.assign(['<b>合計</b>','',`<b>${fmt(x.mv)}</b>`,`<b>${gainText(u)}</b>${k>0?`<div class="label">${signed(u/k*100,2)}</div>`:''}`,`<b>${pctText(all,base)}</b>`],{cls:'sum'}));
@@ -1148,7 +1156,7 @@ document.addEventListener('change',e=>{
   if(!id)return;
   let v=[];try{v=JSON.parse(store.get(hiddenKey())||'[]')}catch{}
   store.set(hiddenKey(),JSON.stringify(v.filter(k=>k!=='acct-'+id).concat(e.target.checked?[]:['acct-'+id])));
-  render();document.querySelector(`[data-show="${id}"]`)?.focus({preventScroll:true});
+  render();refocus(document.querySelector(`[data-show="${id}"]`));
 });
 function accountSection(s){
   return `<h2 class="top">股票帳戶</h2>${accountPicker()}${s.map(accountCard).join('')}${viewer()?'':'<div class="under"><button class="alt" data-accounts="1">管理帳戶</button></div>'}`;
@@ -1213,7 +1221,7 @@ function monthlyChart(who,pick){
   const name=x=>+x.m.slice(5)+' 月', about=x=>x.guess?'約 ':'';
   return block(title,pick+`<div class="legend label"><span><i class="k"></i>已公告</span><span><i class="k est"></i>推估</span>${owe?'<span><i class="k debit"></i>還款（預計）</span>':''}</div>
     <div class="cols">${list.map((x,k)=>`<button type="button" data-divmonth="${x.m}" class="${x===cur?'on':''}" aria-pressed="${x===cur}" aria-label="${x.m}，${x.total?about(x)+fmt(x.total)+' 元':'沒有股利'}" title="${x.m}：${x.total?about(x)+fmt(x.total)+' 元':'沒有股利'}">
-      <span class="plot">${x.debit?`<u style="height:${x.debit/top*100}%">${k===11?`<b>${fmt(x.debit)}</b>`:''}</u>`:''}${x===high?`<em>${fmt(x.total)}</em>`:''}${x.guess?`<i class="est" style="height:${x.guess/top*100}%"></i>`:''}${x.sure?`<i style="height:${x.sure/top*100}%"></i>`:''}</span><span class="tick">${+x.m.slice(5)}</span><span class="tick yr">${x.m.endsWith('-01')||(k===0&&!x.m.endsWith('-12'))?x.m.slice(0,4):''}</span></button>`).join('')}</div>
+      <span class="plot">${x.debit?`<u style="height:${x.debit/top*100}%">${k===11?`<b>${fmt(x.debit)}</b>`:''}</u>`:''}${x===high?`<em${k?'':' style="align-self:flex-start"'}>${fmt(x.total)}</em>`:''}${x.guess?`<i class="est" style="height:${x.guess/top*100}%"></i>`:''}${x.sure?`<i style="height:${x.sure/top*100}%"></i>`:''}</span><span class="tick">${+x.m.slice(5)}</span><span class="tick yr">${x.m.endsWith('-01')||(k===0&&!x.m.endsWith('-12'))?x.m.slice(0,4):''}</span></button>`).join('')}</div>
     <div class="mhead pick"><b>${cur.m.slice(0,4)} 年 ${name(cur)}</b><b>${cur.total?about(cur)+yuan(cur.total):'沒有股利'}</b></div>`+
     (cur.debit?`<div class="mhead pick" style="margin-top:4px"><span>還款 ${fmt(cur.debit)}</span><span>股利－還款 ${pl(cur.total-cur.debit)}</span></div>`:'')+
     (cur.rows.length?table(['股票','除息日','股數 × 每股','金額（元）'],cur.rows.map(r=>[`<b>${esc(r.c)}</b><div class="label">${esc(stockName(r.c))}</div>`,esc(r.d.slice(5)),`${lotText(r.n)} × ${r.v==null?'待確認':price(r.v)}${guess(r.sure)}`,r.v==null?'—':fmt(r.total)]),'slim'):'')+
@@ -1221,11 +1229,11 @@ function monthlyChart(who,pick){
     note('推估＝月份參考近一年的除息月份，金額依上次配息與目前持股計算，實際以公告為準。上方「全年預估股利」是全部帳戶，且只算除息日前已持有的股數，所以兩個數字會不同。未扣補充保費與匯費。'));
 }
 document.addEventListener('click',e=>{const k=e.target.closest('[data-cover]')?.dataset.cover;if(!k)return;
-  const v=coverHidden();v.has(k)?v.delete(k):v.add(k);store.set(COVER+viewer(),JSON.stringify([...v]));render();document.querySelector(`[data-cover="${k}"]`)?.focus({preventScroll:true})});
+  const v=coverHidden();v.has(k)?v.delete(k):v.add(k);store.set(COVER+viewer(),JSON.stringify([...v]));render();refocus(document.querySelector(`[data-cover="${k}"]`))});
 document.addEventListener('change',e=>{const id=e.target.dataset?.divwho;if(!id)return;
   store.set(DIVWHO+viewer(),JSON.stringify(db.accounts.filter(a=>document.querySelector(`[data-divwho="${a.id}"]`)?.checked).map(a=>a.id)));
-  render();document.querySelector(`[data-divwho="${id}"]`)?.focus({preventScroll:true})});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-divmonth]');if(b){divMonth=b.dataset.divmonth;const k=[...document.querySelectorAll(`[data-divmonth="${divMonth}"]`)].indexOf(b);render();document.querySelectorAll(`[data-divmonth="${divMonth}"]`)[k]?.focus({preventScroll:true})}});
+  render();refocus(document.querySelector(`[data-divwho="${id}"]`))});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-divmonth]');if(b){divMonth=b.dataset.divmonth;const k=[...document.querySelectorAll(`[data-divmonth="${divMonth}"]`)].indexOf(b);render();refocus(document.querySelectorAll(`[data-divmonth="${divMonth}"]`)[k])}});
 function dividendSection(s){
   const y=yearly(), list=events();
   const holdingRows=s.flatMap((x,i)=>Object.entries(x.h).filter(([,n])=>n).flatMap(([c,n])=>{
@@ -1295,7 +1303,7 @@ function compareBlock(){
     note('推估＝依上次配息的間隔與金額估算；實際＝公告內容。差＝實際－推估，下方小字為依當時持股換算的金額。')+
     `<div class="scroll"><table class="cmp divs"><thead><tr><th>股票</th><th>除息日</th><th>推估</th><th>實際</th><th>差</th></tr></thead><tbody>${
       rows.map(x=>{const v=x.v==null?null:+(x.v-x.g).toFixed(4), n=heldOwn(x.c,x.d);
-        return `<tr><td>${esc(x.c)}</td><td>${x.wait&&!x.dated?'待公告':esc(x.d.slice(2))}<div class="label">推估 ${esc(x.gd.slice(2))}</div></td><td>${price(x.g)}</td><td>${x.v==null?(x.wait?'待公告':'待確認'):price(x.v)}</td><td>${v==null?'—':diff(v)+`<div class="label">${(v/x.g*100).toFixed(0)}%${n&&v?'・'+fmt(n*v)+' 元':''}</div>`}</td></tr>`}).join('')
+        return `<tr><td>${esc(x.c)}</td><td>${x.wait&&!x.dated?'尚未公告':esc(x.d.slice(2))}<div class="label">推估 ${esc(x.gd.slice(2))}</div></td><td>${price(x.g)}</td><td>${x.v==null?(x.wait?'尚未公告':'待確認'):price(x.v)}</td><td>${v==null?'—':diff(v)+`<div class="label">${(v/x.g*100).toFixed(0)}%${n&&v?'・'+fmt(n*v)+' 元':''}</div>`}</td></tr>`}).join('')
     }</tbody></table></div>`);
 }
 // 試算用的張數與零股，只在畫面上算，不存檔；沒改過的用目前持股
@@ -1799,7 +1807,7 @@ function showPage(){
     if(tab){tab.hidden=!open.includes(k);tab.classList.toggle('on',k===page)}
     ids.forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=k!==page});
   });
-  fitNav();
+  fitNav();fitTables();
 }
 // 手機往下捲時只留頁籤那排，上面的按鈕排數不固定，依實際位置收起
 // 手機版上方按鈕平常收起，按齒輪才展開；還沒有資料時直接展開
@@ -2116,6 +2124,17 @@ document.addEventListener('click',e=>{
   }
   else if(d.price){const c=d.price;openForm(c+' 現價',FORMS.price,db.prices.find(p=>p.stockCode===c)||{},out=>{db.prices=db.prices.filter(p=>p.stockCode!==c);db.prices.push({id:newId(),stockCode:c,price:out.price,date:today()})})}
 });
+// 表格比卡片寬時（例如字體調到特大）整張縮到放得下，右邊的金額才不會被切掉；最多縮到七成，再不夠才左右滑
+function fitTables(){
+  document.querySelectorAll('.scroll').forEach(b=>{
+    const t=b.firstElementChild;if(!t||!b.clientWidth)return;
+    t.style.zoom='';
+    for(let z=1,k=0;k<4&&b.scrollWidth>b.clientWidth+1&&z>.7;k++){z=Math.max(.7,z*b.clientWidth/b.scrollWidth-.01);t.style.zoom=z}
+  });
+}
+addEventListener('resize',fitTables);
+new MutationObserver(()=>queueMicrotask(fitTables)).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('toggle',()=>fitTables(),true);
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.fold;if(k)e.target.open?opened.add(k):opened.delete(k)},true);
 $('#btnImport').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{
