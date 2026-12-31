@@ -373,8 +373,13 @@ let listed={};try{listed=JSON.parse(store.get(NAMELIST))||{}}catch{}
 // 代號一律大寫、去空白（例如 00406a → 00406A）
 const cleanCode=v=>String(v??'').normalize('NFKC').trim().toUpperCase();
 const stockName=c=>db.trades.find(t=>t.stockCode===c&&t.stockName)?.stockName||NAMES[c]||listed[c]||'';
+let quotes={};
+// 現價是什麼時候的：盤中 10:50／收盤 12-31／手動 12-31
+const priceWhen=p=>p.est?'未更新':p.time&&p.time<'13:30'?'盤中 '+p.time:(p.source?'收盤 ':'手動 ')+String(p.date||'').slice(5);
 function priceOf(code){
-  const p=db.prices.find(x=>x.stockCode===code);
+  const p=db.prices.find(x=>x.stockCode===code), q=quotes[code];
+  // 盤中報價比存檔的收盤價（或手動價）新才用；當天收盤價公布後改用收盤價
+  if(q&&(!p||!num(p.price)||q.date>p.date))return {v:q.v,est:false,date:q.date,time:q.time,source:'盤中'};
   if(p&&num(p.price))return {v:num(p.price),est:false,date:p.date,source:p.source};
   const t=db.trades.filter(x=>x.stockCode===code&&num(x.price)&&arrived(x)).pop();
   return {v:t?num(t.price):0,est:true};
@@ -491,10 +496,37 @@ async function queryAnnouncements(){
 }
 // 只抓證交所公開的每日收盤行情（CSV），不送出任何個人資料
 const TWSE_DAY='https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=json';
+// 盤中報價：鉅亨網公開行情，上市與上櫃都有，只送出股票代號；只放在記憶體，不寫進 data.json、不觸發同步
+const QUOTE='https://ws.api.cnyes.com/ws/api/v1/quote/quotes/', QUOTE_GAP=5*60000;
+let quoting=false, quotedAt=0;
+async function updateQuotes(){
+  const codes=db?[...new Set(db.trades.map(t=>t.stockCode).filter(c=>/^[0-9A-Z]{4,7}$/.test(c)))]:[];
+  if(!codes.length||quoting)return;
+  quoting=true;quotedAt=Date.now();
+  try{
+    const j=await getJson(QUOTE+codes.map(c=>`TWS:${c}:STOCK`).join(',')+'?column=G'), next={};
+    // 欄位：200010 代號、6 成交價、200007 成交時間（秒）
+    (Array.isArray(j.data)?j.data:[]).forEach(x=>{
+      const v=num(x['6']), at=num(x['200007']), c=String(x['200010']||'');
+      if(!codes.includes(c)||!(v>0)||!at)return;
+      const [date,time]=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',dateStyle:'short',timeStyle:'short'}).format(new Date(at*1000)).split(' ');
+      next[c]={v,date,time};
+    });
+    quotes={...quotes,...next};
+    if(Object.keys(next).length)priceError='';
+    // 正在輸入時不重畫，免得打到一半的字不見；下次更新再顯示
+    if(!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'')||$('#dlg').open)render();
+  }catch{}
+  // 抓不到就沿用收盤價，不另外提示
+  quoting=false;
+}
+// 平日 9:00–13:35 開著網頁時，每 5 分鐘更新一次
+const marketOpen=()=>{const [d,t]=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()).split(/,?\s+/);return !/^S/.test(d)&&t>='09:00'&&t<='13:35'};
+setInterval(()=>{if(document.visibilityState==='visible'&&marketOpen()&&Date.now()-quotedAt>=QUOTE_GAP)updateQuotes()},30000);
 let pricing=false, priceError='', pricedAt=0;
 async function updatePrices(){
   if(!db||pricing)return;
-  pricing=true;priceError='';pricedAt=Date.now();render();
+  pricing=true;priceError='';pricedAt=Date.now();render();updateQuotes();
   try{
     // 證交所偶爾回應很慢：多等一點，失敗再試一次
     const get=async()=>{
@@ -845,7 +877,7 @@ function showLots(id,code,high){
   const list=db.trades.filter(t=>t.accountId===id&&t.stockCode===code).sort((a,b)=>(num(b.price)>0)-(num(a.price)>0)||(num(a.price)-num(b.price))*(high?-1:1)||String(a.date||'').localeCompare(String(b.date||'')));
   const gap=t=>{if(t.side==='sell'||!num(t.price)||p.est)return '—';const v=(p.v/num(t.price)-1)*100;return `<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(1)}%</span>`};
   f.innerHTML=`<h2 style="margin-top:0">${esc(code+' '+stockName(code))}</h2><div style="grid-column:1/-1">
-    <div class="stats" style="grid-template-columns:repeat(3,auto)">${stat2('持股・'+esc(accName(i)),lotText(n))}${stat2('均價',n>0?price(avgPrice(id,code)):'—')}${stat2('現價',p.est?'未更新':price(p.v))}</div>`+
+    <div class="stats" style="grid-template-columns:repeat(3,auto)">${stat2('持股・'+esc(accName(i)),lotText(n))}${stat2('均價',n>0?price(avgPrice(id,code)):'—')}${stat2('現價・'+esc(priceWhen(p)),p.est?'—':price(p.v))}</div>`+
     table(['日期','股數',`<button type="button" class="sort" data-lots="${esc(code)}" data-owner="${id}" data-high="${high?'':1}" aria-label="價格，目前${high?'高到低':'低到高'}，點選切換">價格 ${high?'▼':'▲'}</button>`,'漲跌'],
       list.map(t=>[`${esc(t.date)||'未填'}<div class="label">${t.side==='sell'?'賣出':'買進'}${ready(t)?'':'・未計入'}</div>`,num(t.shares)?lotText(t.shares):'未填',num(t.price)?`<b>${price(t.price)}</b>`:'未填',gap(t)]))+
     '</div><div class="actions"><button type="button" class="alt" id="cancel">關閉</button></div>';
@@ -868,6 +900,7 @@ function accountCard(x,i){
     `<h2>持股${pricing?'<span class="label">現價更新中…</span>':''}<button class="alt" data-budget="${a.id}">${num(a.budget)?'修改':'設定'}動用上限</button></h2>`+(priceError?`<div class="notice">${esc(priceError)}</div>`:'')+
     budgetBlock(a,x,held)+
     (held.length?line('<b>未實現損益合計</b>',`<b>${pl(sum(held,([c,n])=>unrealized(a.id,c,n)))}</b>`):'')+
+    (held.length?`<div class="label">現價：${esc(priceWhen(held.map(([c])=>priceOf(c)).sort((m,n)=>String((n.date||'')+(n.time||'')).localeCompare((m.date||'')+(m.time||'')))[0]))}</div>`:'')+
     (held.length?(()=>{const cap=num(a.budget), base=cap||x.mv+x.cash, rows=held.map(([c,n])=>{const p=priceOf(c), value=n*p.v, part=cap?heldCost(a.id,c,n):value, pct=base?part/base*100:0, lim=num(a.limits?.[c]);
         return [`${codeBtn(a.id,c)}<div class="label">${esc(stockName(c))}</div>`,lotText(n)+`<div class="label">均 ${price(avgPrice(a.id,c))}</div>`,fmt(value)+`<div class="label">${p.est?'未更新':'@ '+price(p.v)}</div>`,pl(unrealized(a.id,c,n)),
           `${pctText(part,base)}${lim?`<span class="label">／${lim}%</span>`:''}${mini(pct,COLORS[i],lim&&pct>lim)}${lim?`<div class="label">${limitNote(a,c,part,base).replace(/^・上限 [\d.]+%・/,'')}</div>`:''}`]});
@@ -1006,7 +1039,7 @@ const mark=sure=>`<span class="mark ${sure?'sure':''}">${sure?'實際':'推估'}
 const simSum=list=>sum(list,x=>simShares(x.c,x.n)*num(x.v));
 // 收盤價與試算市值；沒抓到收盤價就不算市值
 const closeOf=c=>{const p=priceOf(c);return p.est?0:p.v};
-const closeText=c=>{const p=priceOf(c);return p.est?'收盤價 尚未取得':`${p.source?'收盤價':'手動現價'} ${price(p.v)} 元（${esc(String(p.date).slice(5))}）`};
+const closeText=c=>{const p=priceOf(c);return p.est?'現價 尚未取得':`現價 ${price(p.v)} 元（${esc(priceWhen(p))}）`};
 const simWorth=list=>sum(list,x=>simShares(x.c,x.n)*closeOf(x.c));
 // 加買＝試算股數超過目前持股的部分，用收盤價估算並加上買進手續費
 const buyCost=(n,now,close)=>{const v=Math.max(0,n-now)*close;return v>0?v+feeFor(v):0};
@@ -1031,7 +1064,7 @@ function nextBlock(){
   const [ty,tm]=today().split('-').map(Number), gap=(+month.slice(0,4)-ty)*12+ +month.slice(5)-tm;
   const soon=`${gap===0?'本月':gap===1?'下個月':''}即將除息（${+month.slice(5)} 月）`;
   const mine=now.filter(x=>x.n>0);
-  const totals=line('市值合計（依收盤價）',`<b id="simWorth">${yuan(simWorth([...now,...later]))}</b>`)+
+  const totals=line('市值合計（依現價）',`<b id="simWorth">${yuan(simWorth([...now,...later]))}</b>`)+
     line('<b>加買合計（含手續費）</b>',`<b class="big" id="simBuy">${yuan(simBuy([...now,...later]))}</b>`);
   return head+note(`只列最近的 ${+month.slice(0,4)} 年 ${+month.slice(5)} 月（依除息日）。除息日前一個交易日以前買進才領得到。`)+
     block('目前持股可領股利・'+esc(accName(who)),!mine.length?empty(`${+month.slice(5)} 月沒有可領股利的持股`):`<div class="big">${mine.every(x=>x.sure)?'':'約 '}${yuan(sum(mine,x=>x.n*num(x.v)))} ${mark(mine.every(x=>x.sure))}</div>`+
@@ -1085,7 +1118,7 @@ function historyBlock(){
       if(!rows.length)return wrap(empty(querying||exLoading?'查詢中…':'近一年查無配息紀錄'));
       const total=sum(rows,x=>num(x.v)), now=priceOf(c).v, full=rows.every(x=>x.v!=null);
       const cur=yieldNow(all.map(x=>({...x,c})));
-      const curText=cur?line(`依現價單次${cur.hit?' <span class="mark sure">可留意加碼</span>':''}<div class="label">股利 ${price(cur.v)} ÷ 現價 ${price(cur.p.v)}（${esc(String(cur.p.date||'').slice(5))}）</div>${cur.drop==null?'':`<div class="label">股價較上次除息前${cur.drop<0?'跌':'漲'} ${Math.abs(cur.drop).toFixed(1)}%${cur.hit&&cur.drop<=-10?'，<span class="low">跌幅較大，請先確認原因</span>':''}</div>`}`,`<b${cur.hit?' class="high"':''}>${cur.y.toFixed(2)}%</b>`):'';
+      const curText=cur?line(`依現價單次${cur.hit?' <span class="mark sure">可留意加碼</span>':''}<div class="label">股利 ${price(cur.v)} ÷ 現價 ${price(cur.p.v)}（${esc(priceWhen(cur.p))}）</div>${cur.drop==null?'':`<div class="label">股價較上次除息前${cur.drop<0?'跌':'漲'} ${Math.abs(cur.drop).toFixed(1)}%${cur.hit&&cur.drop<=-10?'，<span class="low">跌幅較大，請先確認原因</span>':''}</div>`}`,`<b${cur.hit?' class="high"':''}>${cur.y.toFixed(2)}%</b>`):'';
       return wrap(curText+`<div class="scroll"><table class="cmp divs"><thead><tr><th>除息日</th><th>每股<wbr>股利</th><th>當時<wbr>股價</th><th>單次</th><th>年化</th></tr></thead><tbody>${
         rows.map(x=>{const y=x.v!=null&&x.p?x.v/x.p*100:null, n=timesPerYear(dates,x.d);
           return `<tr><td>${esc(x.d)}</td><td>${x.v==null?'待確認':price(x.v)}</td><td>${x.p?price(x.p):'—'}</td><td${y==null?'':lowYield(y,n)?' class="low"':buyMin(n)>0&&+y.toFixed(2)>=buyMin(n)?' class="high"':''}>${y==null?'—':y.toFixed(2)+'%'}</td><td>${y==null||!n?'—':`<b>${(y*n).toFixed(1)}%</b>`}</td></tr>`}).join('')
@@ -1520,7 +1553,7 @@ function editRecord(list,id,preset){
     if(old){Object.assign(old,out);delete old.auto}
     else db[list].push({id:newId(),...(preset?.accountId?{accountId:preset.accountId}:{}),...(list==='dividends'&&preset?.exDate?{exDate:preset.exDate}:{}),...out});
     // 第一次填的股票，存檔後馬上查配息與歷史股利
-    if(fresh)setTimeout(()=>{queryAnnouncements();loadExPrices()});
+    if(fresh)setTimeout(()=>{queryAnnouncements();loadExPrices();updateQuotes()});
   },['trades','dividends','transfers'].includes(list));
 }
 
@@ -1613,7 +1646,7 @@ catchUp();
 syncCloud();
 if(!cloudOn()&&!DEMO)resume();
 // 手機分頁常常一直開著：隔 30 分鐘以上再回到網頁時，也更新一次
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncCloud();if(document.visibilityState==='visible'&&Date.now()-pricedAt>30*60000)updatePrices()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncCloud();if(document.visibilityState==='visible'&&Date.now()-pricedAt>30*60000)updatePrices();else if(document.visibilityState==='visible'&&Date.now()-quotedAt>=QUOTE_GAP)updateQuotes()});
 // 每次開啟更新收盤價；配息公告每天第一次開啟時查一次
 if(db)updatePrices();
 if(db&&(!String(store.get(QUERIED)||'').startsWith(today())||newCodes()))queryAnnouncements();
