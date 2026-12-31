@@ -144,7 +144,7 @@ async function saveWatch(change){
 /* ---- 計算：算法和財源滾滾相同 ---- */
 const ready=t=>num(t.shares)>0&&num(t.price)>0&&(!t.date||t.date<=today());
 const fee=v=>v>0?Math.max(20,Math.floor(Math.round(v*1425)/1e6)):0, tax=(c,v)=>Math.floor(Math.round(v*(c.startsWith('00')?1000:3000))/1e6);
-const accounts=()=>db?db.accounts.slice(0,4):[];
+const accounts=()=>db?db.accounts:[];
 function chosen(){
   const all=accounts().map(a=>a.id);let s=null;
   try{s=JSON.parse(get(WHO))}catch{}
