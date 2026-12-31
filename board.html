@@ -153,6 +153,7 @@ const ready=t=>num(t.shares)>0&&num(t.price)>0&&(!t.date||t.date<=today());
 const fee=v=>v>0?Math.max(20,Math.floor(Math.round(v*1425)/1e6)):0, tax=(c,v)=>Math.floor(Math.round(v*(c.startsWith('00')?1000:3000))/1e6);
 const accounts=()=>db?db.accounts:[];
 function chosen(){
+  if(accounts().length<2)return accounts().map(a=>a.id);
   const all=accounts().map(a=>a.id);let s=null;
   try{s=JSON.parse(get(WHO))}catch{}
   return Array.isArray(s)?all.filter(i=>s.includes(i)):all.slice(0,1);
@@ -226,7 +227,7 @@ function render(){
   const s=v=>(v>0?'+':'')+fmt(v);
   $('#view').innerHTML=(note?`<div class="notice">${esc(note)}</div>`:'')+
   (!db?'<div class="notice">這台裝置還沒有持股資料。請先到<a href="./">財源滾滾</a>連接雲端同步。</div>'+indexCard():
-  `${indexCard()}<div class="who">${accounts().map(a=>`<label><input type="checkbox" data-who="${esc(a.id)}" ${ids.includes(a.id)?'checked':''}>${esc(a.name)}</label>`).join('')}</div>
+  `${indexCard()}${accounts().length<2?'':`<div class="who">${accounts().map(a=>`<label><input type="checkbox" data-who="${esc(a.id)}" ${ids.includes(a.id)?'checked':''}>${esc(a.name)}</label>`).join('')}</div>`}
   <div class="sum"><div><span>市值</span><b>${fmt(mv)}</b></div><div><span>今日損益</span><b>${day==null?'—':s(day)}</b></div><div><span>未實現損益</span><b>${s(gain)}</b><small>${cost?s2(gain/cost*100):''}</small></div></div>
   <h2>持股</h2><div class="list">${list.length?`<table><thead><tr><th>股票</th><th>現價</th><th>今日</th><th>今日區間</th><th>張數・均價</th><th>未實現損益</th></tr></thead><tbody>${list.map(x=>
     `<tr data-row="${esc(x.c)}">${head(x.c)}${priceCell(x.c)}<td class="k4">${range(x.c)}</td><td class="k5">${lot(x.n)}<div class="sub">均 ${price(x.avg)}</div></td><td class="k6">${pl(x.gain)}<div class="sub">${x.gain==null||!x.cost?'':pct(x.gain/x.cost*100)}</div></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${ids.length?'沒有持股':'請勾選要看的帳戶'}</div>`}</div>`)+
