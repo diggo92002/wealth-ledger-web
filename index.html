@@ -315,6 +315,7 @@ table.slim td .alt,table.slim td .del{min-height:32px;margin-top:4px}
 .cols button.on{background:var(--soft);color:var(--text);font-weight:bold}
 .cols .plot{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;width:100%;height:110px;border-bottom:1px solid var(--sub)}
 .cols .plot i{display:block;width:60%;max-width:24px;min-height:3px;flex:none;background:var(--gold)}.cols .plot i:first-of-type{border-radius:4px 4px 0 0}
+.cols .plot u{position:absolute;left:0;right:0;bottom:0;border-top:2px solid var(--debit,#5f6b7d);text-decoration:none;pointer-events:none;z-index:1}.cols .plot u b{position:absolute;right:0;bottom:100%;margin-bottom:2px;font-size:12px;line-height:18px;color:var(--debit,#5f6b7d)}.legend .k.debit{height:0;border-radius:0;background:none;border-top:2px solid var(--debit,#5f6b7d);vertical-align:4px}
 .cols .plot em{font-style:normal;font-size:12px;line-height:18px;color:var(--text);font-weight:bold;white-space:nowrap}
 .cols .tick{font-size:12px;line-height:18px}.cols .yr{font-size:11px;line-height:14px;min-height:14px;font-weight:normal}
 .pick{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
@@ -1096,14 +1097,14 @@ function limitNote(a,code,value,total){
 function accountSection(s){
   return `<h2><span>股票帳戶</span><a class="board" href="board.html">看板</a></h2>${s.map(accountCard).join('')}${viewer()?'':'<button class="alt" data-accounts="1" style="margin-top:12px">管理帳戶</button>'}`;
 }
-/* ---- 未來 12 個月股利：已公告的用公告；其餘月份看近一年何時配息，金額和其他頁一樣依上次配息估，用目前持股算 ---- */
+/* ---- 未來 12 個月股利：已公告的用公告；其餘月份看近一年何時配息，金額和其他頁一樣依上次配息估，用目前持股算；只計第一個帳戶（2027-01-01） ---- */
 let divMonth='';
 function monthlyDividends(){
-  const t=today(), [y,m]=t.split('-').map(Number), from=ymd(y-1,m,+t.slice(8)), known=events(), DAY=86400000;
+  const t=today(), [y,m]=t.split('-').map(Number), from=ymd(y-1,m,+t.slice(8)), known=events(), DAY=86400000, mineOnly=db.accounts.slice(0,1);
   const months=Array.from({length:12},(_,k)=>({m:ymd(y,m+k,1).slice(0,7),rows:[]})), at=d=>months.find(x=>x.m===d.slice(0,7));
   const add=r=>{if(r.n>0)at(r.d)?.rows.push({...r,total:r.v==null?0:r.n*r.v})};
   const held={};
-  db.accounts.forEach(a=>Object.entries(holdings(a.id)).forEach(([c,n])=>{if(n>0)held[c]=(held[c]||0)+n}));
+  mineOnly.forEach(a=>Object.entries(holdings(a.id)).forEach(([c,n])=>{if(n>0)held[c]=(held[c]||0)+n}));
   const codes=new Set([...Object.keys(held),...known.map(e=>e.stockCode)]);
   codes.forEach(c=>{
     const past=pastDividends(c,known), dates=past.map(x=>x.d), paid=past.filter(x=>x.v!=null).pop(), mine=known.filter(e=>e.stockCode===c&&e.exDate);
@@ -1113,7 +1114,7 @@ function monthlyDividends(){
       // 每年除息日會差幾天：公告的這次取代最接近的那次推估，不重複算
       const gap=x=>Math.abs(Date.parse(x.d)-Date.parse(e.exDate)), hit=plan.filter(x=>gap(x)<=near).sort((a,b)=>gap(a)-gap(b))[0];
       if(hit&&Date.parse(e.exDate)>Date.parse(t)-near)plan=plan.filter(x=>x!==hit);
-      add({c,d:e.exDate,n:sum(db.accounts,a=>Math.max(0,heldBefore(a.id,c,e.exDate))),v:e.perShare??paid?.v??null,sure:e.perShare!=null});
+      add({c,d:e.exDate,n:sum(mineOnly,a=>Math.max(0,heldBefore(a.id,c,e.exDate))),v:e.perShare??paid?.v??null,sure:e.perShare!=null});
     });
     // 手動填了每股配息但沒填除息日：用在下一次推估
     const manual=known.find(e=>e.stockCode===c&&!e.exDate&&e.perShare!=null);
@@ -1126,18 +1127,25 @@ function monthlyDividends(){
   months.forEach(x=>{x.rows.sort((a,b)=>a.d.localeCompare(b.d));x.sure=sum(x.rows.filter(r=>r.sure),r=>r.total);x.guess=sum(x.rows.filter(r=>!r.sure),r=>r.total);x.total=x.sure+x.guess});
   return months;
 }
+// 某個月的還款：已扣款的用紀錄，還沒扣的用估算（含首期天數）；沒有貸款或撥款前是 0
+function debitOf(month){
+  const [y,m]=month.split('-').map(Number), due=dueIn(y,m), done=db.loanPayments.filter(p=>String(p.due).startsWith(month));
+  if(done.length)return sum(done,p=>num(p.principal)+num(p.interest));
+  return db.loan.loanDate&&due>db.loan.loanDate&&left()>0?paymentGuess(due).total:0;
+}
 function monthlyBlock(){
-  const title='未來 12 個月股利 <span class="label">全部帳戶・依除息月份</span>', list=monthlyDividends(), top=Math.max(...list.map(x=>x.total));
-  if(!(top>0))return block(title,empty(querying||exLoading?'查詢中…':'目前沒有可估算的配息。'));
-  const all=sum(list,x=>x.total), cur=list.find(x=>x.m===divMonth)||list.find(x=>x.rows.some(r=>r.d>today()))||list.find(x=>x.total), high=list.find(x=>x.total===top);
+  const title=`未來 12 個月股利 <span class="label">${esc(accName(0))}・依除息月份</span>`, list=monthlyDividends().map(x=>({...x,debit:debitOf(x.m)})), best=Math.max(...list.map(x=>x.total)), top=Math.max(best,...list.map(x=>x.debit)), owe=list.some(x=>x.debit);
+  if(!(best>0))return block(title,empty(querying||exLoading?'查詢中…':'目前沒有可估算的配息。'));
+  const all=sum(list,x=>x.total), cur=list.find(x=>x.m===divMonth)||list.find(x=>x.rows.some(r=>r.d>today()))||list.find(x=>x.total), high=list.find(x=>x.total===best);
   const name=x=>+x.m.slice(5)+' 月', about=x=>x.guess?'約 ':'';
-  return block(title,`<div class="legend label"><span><i class="k"></i>已公告</span><span><i class="k est"></i>推估</span></div>
+  return block(title,`<div class="legend label"><span><i class="k"></i>已公告</span><span><i class="k est"></i>推估</span>${owe?'<span><i class="k debit"></i>還款（預計）</span>':''}</div>
     <div class="cols">${list.map((x,k)=>`<button type="button" data-divmonth="${x.m}" class="${x===cur?'on':''}" aria-pressed="${x===cur}" aria-label="${x.m}，${x.total?about(x)+fmt(x.total)+' 元':'沒有股利'}" title="${x.m}：${x.total?about(x)+fmt(x.total)+' 元':'沒有股利'}">
-      <span class="plot">${x===high?`<em>${fmt(x.total)}</em>`:''}${x.guess?`<i class="est" style="height:${x.guess/top*100}%"></i>`:''}${x.sure?`<i style="height:${x.sure/top*100}%"></i>`:''}</span><span class="tick">${+x.m.slice(5)}</span><span class="tick yr">${x.m.endsWith('-01')||(k===0&&!x.m.endsWith('-12'))?x.m.slice(0,4):''}</span></button>`).join('')}</div>
+      <span class="plot">${x.debit?`<u style="height:${x.debit/top*100}%">${k===11?`<b>${fmt(x.debit)}</b>`:''}</u>`:''}${x===high?`<em>${fmt(x.total)}</em>`:''}${x.guess?`<i class="est" style="height:${x.guess/top*100}%"></i>`:''}${x.sure?`<i style="height:${x.sure/top*100}%"></i>`:''}</span><span class="tick">${+x.m.slice(5)}</span><span class="tick yr">${x.m.endsWith('-01')||(k===0&&!x.m.endsWith('-12'))?x.m.slice(0,4):''}</span></button>`).join('')}</div>
     <div class="mhead pick"><b>${cur.m.slice(0,4)} 年 ${name(cur)}</b><b>${cur.total?about(cur)+yuan(cur.total):'沒有股利'}</b></div>`+
+    (cur.debit?`<div class="mhead pick" style="margin-top:4px"><span>還款 ${fmt(cur.debit)}</span><span>股利－還款 ${pl(cur.total-cur.debit)}</span></div>`:'')+
     (cur.rows.length?table(['股票','除息日','股數 × 每股','金額（元）'],cur.rows.map(r=>[`<b>${esc(r.c)}</b><div class="label">${esc(stockName(r.c))}</div>`,esc(r.d.slice(5)),`${lotText(r.n)} × ${r.v==null?'待確認':price(r.v)}${guess(r.sure)}`,r.v==null?'—':fmt(r.total)]),'slim'):'')+
     `<details class="more" data-fold="divmonths" ${opened.has('divmonths')?'open':''}><summary>各月金額</summary>${table(['月份','已公告','推估','合計（元）'],list.map(x=>[x.m,...[x.sure,x.guess].map(v=>v?fmt(v):'<span class="zero">—</span>'),x.total?`<b>${fmt(x.total)}</b>`:'<span class="zero">—</span>']).concat([Object.assign(['<b>合計</b>',fmt(sum(list,x=>x.sure)),fmt(sum(list,x=>x.guess)),`<b>${fmt(all)}</b>`],{cls:'sum'})]),'slim')}</details>`+
-    note('推估＝月份參考近一年的除息月份，金額依上次配息與目前持股計算，實際以公告為準。上方「全年預估股利」只算除息日前已持有的股數，所以兩個數字會不同。未扣補充保費與匯費。'));
+    note('只算第一個帳戶，和還款覆蓋率相同。推估＝月份參考近一年的除息月份，金額依上次配息與目前持股計算，實際以公告為準。上方「全年預估股利」是全部帳戶，且只算除息日前已持有的股數，所以兩個數字會不同。未扣補充保費與匯費。'));
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-divmonth]');if(b){divMonth=b.dataset.divmonth;render();document.querySelector(`[data-divmonth="${divMonth}"]`)?.focus({preventScroll:true})}});
 function dividendSection(s){

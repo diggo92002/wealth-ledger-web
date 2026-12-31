@@ -7,7 +7,10 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
 <style>
-:root{--main:#1b6b4b;--bg:#f7f6f1;--card:#fff;--text:#17231d;--sub:#5f6b63;--line:#e5e7df;--soft:#dff2e5;--warn:#e98a58;--up:#c0392b;--down:#1b7a43}
+:root{--main:#37312b;--bg:#f5f2ed;--card:#fff;--text:#231f1b;--sub:#6a6058;--line:#e8e2d9;--soft:#f0e8dc;--warn:#8a5a24;--note:#35567a;--notebg:#e6edf5;--own:#fbf5ec;--up:#c0392b;--down:#1b7a43}
+/* 色系和 index.html 相同，改色要兩邊一起改 */
+html[data-theme=navy]{--main:#1e4070;--bg:#f1f4f8;--text:#16202e;--sub:#566273;--line:#e1e6ed;--soft:#e6edf6;--warn:#a85508;--note:#945500;--notebg:#fdf0d5;--own:#fdf3ec}
+html[data-theme=green]{--main:#1b5e43;--bg:#f3f6f2;--text:#17231d;--sub:#56645b;--line:#e0e7e0;--soft:#e3efe6;--warn:#a85508;--note:#945500;--notebg:#fdf0d5;--own:#fdf3ec}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
 header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 14px}
@@ -37,15 +40,15 @@ td{text-align:right;padding:12px;border-bottom:1px solid var(--line);white-space
 tbody tr:last-child td{border-bottom:0}
 th:first-child,td:first-child{text-align:left}
 tbody tr{cursor:pointer;-webkit-tap-highlight-color:transparent}
-tr.hit td{background:#fdeee3}
+tr.hit td{background:var(--own)}
 .code{all:unset;cursor:pointer;font-weight:700;color:var(--main);text-decoration:underline;text-underline-offset:3px}
 .code:focus-visible{outline:2px solid var(--main)}
 .now{font-weight:700}
-.tag{display:inline-block;background:var(--warn);color:#3a1a05;border-radius:6px;padding:0 6px;font-size:13px;font-weight:600}
+.tag{display:inline-block;background:var(--notebg);color:var(--note);border-radius:6px;padding:0 6px;font-size:13px;font-weight:600}
 .range{display:block;position:relative;width:110px;height:6px;border-radius:3px;background:var(--line);margin:9px 0 4px auto}
 .range i{position:absolute;top:-3px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--main)}
 .notice,.empty{padding:14px 16px;color:var(--sub)}
-.notice{background:#fdeee3;color:#7a3d12;border-radius:12px;margin-bottom:12px}
+.notice{background:var(--notebg);color:var(--note);border-radius:12px;margin-bottom:12px}
 dialog{border:0;border-radius:16px;padding:18px;width:min(460px,94vw);color:var(--text)}
 dialog::backdrop{background:#0006}
 dialog h2{margin-top:0}
@@ -53,7 +56,7 @@ dialog td,dialog th{padding:9px 6px}
 dialog tbody tr{cursor:auto}
 dialog td{font-size:16px}dialog td.sub{font-size:13px;white-space:normal}dialog tr.lot td{border-bottom:0;padding-bottom:0}dialog .who2 td{padding-top:2px}.who2 span{display:inline-block;margin-right:14px}
 form label{display:block;margin:10px 0;color:var(--sub);font-size:14px}
-form input{display:block;width:100%;height:44px;margin-top:4px;padding:0 12px;border:1px solid #c9cec4;border-radius:10px;font:inherit;font-size:16px;color:var(--text)}
+form input{display:block;width:100%;height:44px;margin-top:4px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;color:var(--text)}
 .chk{display:flex;align-items:center;gap:8px;min-height:40px;margin-right:auto;cursor:pointer}.chk input{width:18px;height:18px;margin:0;accent-color:var(--main)}
 dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 .wide .act{position:sticky;bottom:0;margin:0 -18px;padding:10px 18px;background:#fff;border-top:1px solid var(--line)}
@@ -80,7 +83,7 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
   .list tr{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:4px 8px;padding:12px 14px;border-bottom:1px solid var(--line)}
   .list tbody tr:last-child{border-bottom:0}
   .list td{display:block;padding:0;border:0}
-  .list tr.hit{background:#fdeee3}
+  .list tr.hit{background:var(--own)}
   .list td.k1{order:1}.list td.k2{order:2}.list td.k3{order:3}.list td.k5{order:4;text-align:left}.list td.k6{order:5}.list td.k4{order:6}
   .now{font-size:21px;line-height:1.2}.range{width:76px}
 }
@@ -91,6 +94,9 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 <main id="view"></main>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script>
+// 色系跟著財源滾滾的設定走，這一頁只讀不寫；從上一頁回來或另一個分頁改了也會跟著換
+const applyTheme=()=>{let v='';try{v=localStorage.getItem('貸款統計-色系')||''}catch{}document.documentElement.setAttribute('data-theme',['navy','green'].includes(v)?v:'bronze')};
+applyTheme();addEventListener('pageshow',applyTheme);addEventListener('storage',applyTheme);
 'use strict';
 // 持股只讀不寫：讀同網站財源滾滾存在這台裝置的資料，已連接雲端時再抓最新版。
 // 自選股另存 watch.json，不碰 data.json。這一頁不可寫入「貸款統計-」開頭的任何項目。
@@ -276,15 +282,15 @@ function draw(){
   const vols=bars.map(b=>b.v), top=Math.max(...vols), usual=[...vols].sort((x,y)=>x-y)[Math.floor(vols.length*.95)]*1.6;
   const vm=(day?top:Math.min(top,usual||top))||1, vy=v=>H-B-Math.min(1,v/vm)*VH, n1=v=>v.toFixed(1), p=[];
   const ticks=!day&&prev?[z,prev,a].filter((v,i,x)=>x.findIndex(y=>Math.abs(Y(y)-Y(v))<13)===i):[0,1,2,3].map(i=>a+(z-a)*i/3);
-  ticks.forEach(v=>p.push(`<path d="M0 ${n1(Y(v))}H${iw}" stroke="${v===prev&&!day?'#8b968e':'#e5e7df'}" ${v===prev&&!day?'stroke-dasharray="4 4"':''}/><text x="${iw+6}" y="${n1(Y(v)+4)}">${price(v)}</text>`));
+  ticks.forEach(v=>p.push(`<path d="M0 ${n1(Y(v))}H${iw}" stroke="${v===prev&&!day?'#8b968e':'var(--line)'}" ${v===prev&&!day?'stroke-dasharray="4 4"':''}/><text x="${iw+6}" y="${n1(Y(v)+4)}">${price(v)}</text>`));
   if(day){
-    let m='';bars.forEach((b,i)=>{const k=mdOf(b.t).slice(0,2);if(m&&k!==m&&X(i)>20&&X(i)<iw-20)p.push(`<path d="M${n1(X(i))} 0V${H-B}" stroke="#f0f1ea"/><text x="${n1(X(i))}" y="${H-5}" text-anchor="middle">${+k}月</text>`);m=k});
+    let m='';bars.forEach((b,i)=>{const k=mdOf(b.t).slice(0,2);if(m&&k!==m&&X(i)>20&&X(i)<iw-20)p.push(`<path d="M${n1(X(i))} 0V${H-B}" stroke="var(--line)" stroke-opacity=".6"/><text x="${n1(X(i))}" y="${H-5}" text-anchor="middle">${+k}月</text>`);m=k});
     const w=Math.max(1.5,step*.66);
     bars.forEach((b,i)=>{const col=b.c>=b.o?up:dn, x=X(i), y=Math.min(Y(b.o),Y(b.c));p.push(`<path d="M${n1(x)} ${n1(Y(b.h))}V${n1(Y(b.l))}" stroke="${col}"/><rect x="${n1(x-w/2)}" y="${n1(y)}" width="${n1(w)}" height="${n1(Math.max(1,Math.abs(Y(b.o)-Y(b.c))))}" fill="${col}"/><rect x="${n1(x-w/2)}" y="${n1(vy(b.v))}" width="${n1(w)}" height="${n1(H-B-vy(b.v))}" fill="${col}" opacity=".45"/>`)});
     ma.forEach(m=>{const q=m.v.map((v,i)=>v==null?null:n1(X(i))+' '+n1(Y(v))).filter(Boolean);if(q.length>1)p.push(`<path d="M${q.join('L')}" fill="none" stroke="${m.color}" stroke-width="1.6"/>`)});
   }else{
     const col=last.c>=(prev||bars[0].o)?up:dn, q=bars.map((b,i)=>n1(X(i))+' '+n1(Y(b.c)));
-    [9,10,11,12,13].forEach(h=>{const x=(h-9)*3600/16200*iw;p.push(`<path d="M${n1(x)} 0V${H-B}" stroke="#f0f1ea"/><text x="${n1(x)}" y="${H-5}" text-anchor="${h===9?'start':'middle'}">${h}:00</text>`)});
+    [9,10,11,12,13].forEach(h=>{const x=(h-9)*3600/16200*iw;p.push(`<path d="M${n1(x)} 0V${H-B}" stroke="var(--line)" stroke-opacity=".6"/><text x="${n1(x)}" y="${H-5}" text-anchor="${h===9?'start':'middle'}">${h}:00</text>`)});
     p.push(`<path d="M${q.join('L')}L${n1(X(bars.length-1))} ${n1(Y(prev||a))}L${n1(X(0))} ${n1(Y(prev||a))}Z" fill="${col}" opacity=".09"/>`);
     const w=Math.max(1,iw/270*.7);bars.forEach((b,i)=>p.push(`<rect x="${n1(X(i)-w/2)}" y="${n1(vy(b.v))}" width="${n1(w)}" height="${n1(H-B-vy(b.v))}" fill="${b.c>=(i?bars[i-1].c:b.o)?up:dn}" opacity=".5"/>`));
     p.push(`<path d="M${q.join('L')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/><circle cx="${n1(X(bars.length-1))}" cy="${n1(Y(last.c))}" r="3.5" fill="${col}"/>`);
@@ -292,7 +298,7 @@ function draw(){
   mk.forEach(([name,v,color],i)=>{const y=Y(v), inside=v>=lo&&v<=hi, ty=inside?(y<22?y+15:y-5):v>hi?16:PH-4;
     if(inside)p.push(`<path d="M0 ${n1(y)}H${iw}" stroke="${color}" stroke-width="1.5" stroke-dasharray="7 4"/>`);
     p.push(`<text class="lab2" x="${4+i*92}" y="${n1(ty)}" style="fill:${color}">${name} ${price(v)}${inside?'':v>hi?' ▲':' ▼'}</text>`)});
-  p.push('<path id="cur" stroke="#17231d" stroke-width="1.5" opacity=".6"/>');
+  p.push('<path id="cur" stroke="var(--text)" stroke-width="1.5" opacity=".6"/>');
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nameOf(view.c))}${day?'日 K 線圖':'當日走勢圖'}，最新 ${price(last.c)}">${p.join('')}</svg>`;
   const unit=v=>view.c===INDEX?(v/1e8).toFixed(1)+' 億':fmt(v)+' 張';
   const read=i=>{const b=bars[i], ref=day?(all[all.indexOf(b)-1]?.c||0):prev, ch=ref?' '+pct((b.c/ref-1)*100):'';
