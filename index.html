@@ -289,6 +289,7 @@ table.ledger .n{text-align:right;white-space:nowrap}
 table.ledger tr.sum td{border-bottom:0;border-top:2px solid var(--main);background:var(--soft)}
 table.ledger td .label{font-size:12px;line-height:1.4;margin-top:2px}
 table.holds td:first-child{min-width:5.5em}
+table.dip th,table.dip td{padding-left:3px;padding-right:3px;font-size:13px}table.dip td:first-child{white-space:nowrap}
 /* 看板是另一頁，放在分頁列上，外觀和分頁相同 */
 nav #tabs a{display:inline-flex;align-items:center;border-radius:999px;text-decoration:none;white-space:nowrap}@media print{nav a{display:none}}
 button.code{min-height:0;padding:2px 0;background:none;border:0;color:var(--main);font:inherit;font-weight:bold;text-align:left;text-decoration:underline;text-underline-offset:3px}
@@ -1163,6 +1164,47 @@ function otherLots(id,trades,held){
 }
 // 抓不到價格才需要手動填：從沒抓到、上次是手動填的，或超過 14 天沒更新（連假也不會誤判）
 const needPrice=c=>{const p=priceOf(c);return p.est||!p.source||Date.parse(today())-Date.parse(p.date)>14*86400000};
+// 加碼表：只在負擔貸款的帳戶。基準價與各層張數存在資料檔（accounts[].dip），勾選狀態存在這台裝置
+const DIPON='貸款統計-加碼表', DIPSTEPS=[10,20,30];
+const dipPrice=(base,off)=>Math.round(base*(100-off)+1e-6)/100;
+function dipBlock(a,x,held){
+  const on=store.get(DIPON)==='1';
+  const box=`<div class="who chk" style="margin-top:12px"><label><input type="checkbox" data-dip="1" ${on?'checked':''}>加碼表</label></div>`;
+  if(!on)return box;
+  const plan=Object.entries(a.dip||{}), edit=`<div class="under"><button type="button" class="alt" data-dipedit="${a.id}">${plan.length?'修改':'設定'}加碼表</button></div>`;
+  if(!plan.length)return box+edit;
+  const cap=num(a.budget), rest=cap-sum(held,([c,n])=>heldCost(a.id,c,n));
+  const amt=([,v],k)=>Math.round(dipPrice(v.base,DIPSTEPS[k])*num(v.lots[k])*1000);
+  let run=0;
+  const rows=DIPSTEPS.map((off,k)=>{
+    const total=sum(plan,e=>amt(e,k));run+=total;
+    return [`跌 ${off}%`,...plan.map((e,j)=>`${fmt(amt(e,k))}<div class="label">${price(dipPrice(e[1].base,off))}</div><div class="label">${num(e[1].lots[k])} 張</div>`),
+      `<b>${fmt(total)}</b><div class="label">累計 ${fmt(run)}</div>${cap&&run>rest?`<div class="label" style="color:var(--bad)">超出 ${fmt(run-rest)}</div>`:''}`];
+  });
+  rows.push(Object.assign(['<b>合計</b>',...plan.map(e=>`<b>${fmt(sum([0,1,2],k=>amt(e,k)))}</b><div class="label">${sum(e[1].lots,num)} 張</div>`),`<b>${fmt(run)}</b>`],{cls:'sum'}));
+  return box+table(['層',...plan.map(([c,v])=>`${esc(c)}<div>${price(v.base)}</div>`),'合計'],rows,'dip')+edit;
+}
+function editDip(id){
+  const a=db.accounts.find(x=>x.id===id), i=db.accounts.indexOf(a), h=holdings(id);
+  const codes=[...new Set([...Object.keys(a.dip||{}),...Object.keys(h).filter(c=>h[c])])];
+  const fields=[], value={};
+  codes.forEach(c=>{
+    const v=a.dip?.[c];
+    fields.push([c+'_base',esc(c+' '+stockName(c))+' 基準價','number'],...DIPSTEPS.map((off,k)=>[c+'_'+k,`${esc(c)} 跌 ${off}% 買幾張`,'number']));
+    value[c+'_base']=v?v.base:priceOf(c).v||'';
+    DIPSTEPS.forEach((_,k)=>value[c+'_'+k]=v?v.lots[k]||'':'');
+  });
+  openForm(accName(i)+'・加碼表（張數全空＝不列入）',fields,value,out=>{
+    const a=db.accounts.find(x=>x.id===id);if(!a)return;
+    const dip={};
+    codes.forEach(c=>{const base=num(out[c+'_base']), lots=DIPSTEPS.map((_,k)=>Math.max(0,num(out[c+'_'+k])));if(base>0&&lots.some(n=>n))dip[c]={base,lots}});
+    if(Object.keys(dip).length)a.dip=dip;else delete a.dip;
+  });
+}
+document.addEventListener('change',e=>{
+  if(!e.target.dataset?.dip)return;
+  store.set(DIPON,e.target.checked?'1':'0');render();refocus(document.querySelector('[data-dip]'));
+});
 function accountCard(x,i){
   const a=db.accounts[i];
   const held=Object.entries(x.h).filter(([,n])=>n).sort((m,n)=>n[1]*priceOf(n[0]).v-m[1]*priceOf(m[0]).v);
@@ -1188,6 +1230,7 @@ function accountCard(x,i){
       return table(['股票','持股','市值','未實現',cap?'占上限':'占資金'],rows,cap?'holds cap':'holds')+
         (miss.length?`<div class="notice">沒有自動更新的現價，請手動填寫：<div class="chips" style="margin-top:8px">${miss.map(([c])=>`<button class="alt" data-price="${esc(c)}">${esc(c)} 現價 ${price(priceOf(c).v)}</button>`).join('')}</div></div>`:'')+
         `<details class="help"><summary>持股上限</summary><div class="chips">${held.map(([c])=>{return `<button class="alt" data-limit="${esc(c)}" data-owner="${a.id}">${esc(c)} 上限</button>`}).join('')}</div></details>`})():empty('尚無持股'))+
+    (i===0&&!viewer()?dipBlock(a,x,held):'')+
     otherLots(a.id,trades,held)+
     `<h2>股利紀錄${addBtn('dividends','新增股利',a.id)}</h2>`+
     recent('divs'+a.id,divs.map(d=>logRow(esc(d.stockCode+' '+stockName(d.stockCode))+(d.toLoan?' '+tag('回貸款帳戶'):'')+later(d),
@@ -2191,6 +2234,7 @@ document.addEventListener('click',e=>{
     // 超過可填的數字時，瀏覽器會擋下並提示
     Object.assign($('#form').elements.pct,{min:'0',max:String(room),step:'any'});
   }
+  else if(d.dipedit)editDip(+d.dipedit);
   else if(d.price){const c=d.price;openForm(c+' 現價',FORMS.price,db.prices.find(p=>p.stockCode===c)||{},out=>{db.prices=db.prices.filter(p=>p.stockCode!==c);db.prices.push({id:newId(),stockCode:c,price:out.price,date:today()})})}
 });
 // 表格比卡片寬時（例如字體調到特大）整張縮到放得下，右邊的金額才不會被切掉；最多縮到七成，再不夠才左右滑
