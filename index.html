@@ -289,7 +289,7 @@ table.ledger .n{text-align:right;white-space:nowrap}
 table.ledger tr.sum td{border-bottom:0;border-top:2px solid var(--main);background:var(--soft)}
 table.ledger td .label{font-size:12px;line-height:1.4;margin-top:2px}
 table.holds td:first-child{min-width:5.5em}
-table.dip th,table.dip td{padding-left:2px;padding-right:2px;font-size:12px}table.dip td:first-child{white-space:nowrap}table.dip td .label{white-space:normal}
+table.dip .diplv{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:44px;margin:0;font-size:12px;cursor:pointer}table.dip .diplv input{width:20px;height:20px;margin:0;accent-color:var(--main)}table.dip tr.off td:not(:first-child){opacity:.4}table.dip input.dipin{display:inline-block;width:3.65em!important;height:34px!important;margin:2px 0!important;padding:0 1px!important;text-align:center!important;font-size:16px!important;letter-spacing:-.4px;border:1px solid var(--main);border-radius:8px;background:var(--card);color:var(--text)}table.dip th,table.dip td{padding-left:1px;padding-right:1px;font-size:12px}table.dip td:first-child{white-space:nowrap}table.dip td .label{white-space:normal}
 /* 看板是另一頁，放在分頁列上，外觀和分頁相同 */
 nav #tabs a{display:inline-flex;align-items:center;border-radius:999px;text-decoration:none;white-space:nowrap}@media print{nav a{display:none}}
 button.code{min-height:0;padding:2px 0;background:none;border:0;color:var(--main);font:inherit;font-weight:bold;text-align:left;text-decoration:underline;text-underline-offset:3px}
@@ -521,13 +521,13 @@ function redraw(){
 }
 addEventListener('storage',e=>{if(e.key===KEY?fresh():[TOKEN,PENDING].includes(e.key))redraw()});
 addEventListener('pageshow',e=>{if(e.persisted&&fresh())render()});
-function save(auto){
+function save(auto,later){
   syncPayments();
   setTimeout(writeBack);
   if(!auto){store.set(PENDING,'1');setTimeout(syncCloud)}
   const ok=keep()&&store.set(DIRTY,'1');
   if(!ok)toast('瀏覽器無法暫存，請立即匯出 data.json');
-  render();
+  later?setTimeout(redraw,200):render();
 }
 
 /* ---- 計算 ---- */
@@ -1166,6 +1166,9 @@ function otherLots(id,trades,held){
 const needPrice=c=>{const p=priceOf(c);return p.est||!p.source||Date.parse(today())-Date.parse(p.date)>14*86400000};
 // 加碼表：只在負擔貸款的帳戶。基準價、各層張數與自訂價格存在資料檔（accounts[].dip），勾選狀態存在這台裝置
 const DIPON='貸款統計-加碼表', DIPSTEPS=[10,20,30];
+// 哪幾層不計算，記在這台裝置
+const DIPOFF='貸款統計-加碼不計';
+const dipOff=()=>{try{return JSON.parse(store.get(DIPOFF))||[]}catch{return []}};
 const dipPrice=(base,off)=>Math.round(base*(100-off)+1e-6)/100;
 // 該層有自訂價格就用自訂的，沒有就由基準價推算
 const dipAt=(v,k)=>num(v.prices?.[k])||dipPrice(v.base,DIPSTEPS[k]);
@@ -1173,41 +1176,40 @@ function dipBlock(a,x,held){
   const on=store.get(DIPON)==='1';
   const box=`<div class="who chk" style="margin-top:12px"><label><input type="checkbox" data-dip="1" ${on?'checked':''}>加碼表</label></div>`;
   if(!on)return box;
-  const plan=Object.entries(a.dip||{}), codes=[...new Set([...plan.map(e=>e[0]),...held.map(e=>e[0])])];
-  const edit=codes.length?`<div class="label" style="margin-top:12px">修改價格與張數</div><div class="chips">${codes.map(c=>`<button type="button" class="alt" data-dipedit="${esc(c)}" data-owner="${a.id}">${esc(c)}</button>`).join('')}</div>`:'';
-  if(!plan.length)return box+edit;
+  // 有設定過的和目前持股都列一欄；還沒設定的以現價當基準價
+  const cols=[...new Set([...Object.keys(a.dip||{}),...held.map(e=>e[0])])].map(c=>[c,a.dip?.[c]||{base:priceOf(c).v||0,lots:[0,0,0]}]);
+  if(!cols.length)return box;
   const cap=num(a.budget), rest=cap-sum(held,([c,n])=>heldCost(a.id,c,n));
   const amt=([,v],k)=>Math.round(dipAt(v,k)*num(v.lots[k])*1000);
+  const input=(c,key,value,label)=>`<input class="dipin" type="number" step="any" min="0" inputmode="decimal" placeholder="${key==='base'?'':'張'}" data-dipin="${key}" data-code="${esc(c)}" data-owner="${a.id}" value="${value||''}" aria-label="${esc(c)} ${label}">`;
+  const skip=dipOff(), used=[0,1,2].filter(k=>!skip.includes(DIPSTEPS[k]));
   let run=0;
   const rows=DIPSTEPS.map((off,k)=>{
-    const total=sum(plan,e=>amt(e,k));run+=total;
-    return [`跌 ${off}%`,...plan.map((e,j)=>`${fmt(amt(e,k))}<div class="label"${num(e[1].prices?.[k])?' style="color:var(--note)"':''}>${price(dipAt(e[1],k))}</div><div class="label">${num(e[1].lots[k])} 張</div>`),
-      `<b>${fmt(total)}</b><div class="label">累計 ${fmt(run)}</div>${cap&&run>rest?`<div class="label" style="color:var(--bad)">超出 ${fmt(run-rest)}</div>`:''}`];
+    const on=used.includes(k), total=sum(cols,e=>amt(e,k));if(on)run+=total;
+    return Object.assign([`<label class="diplv"><input type="checkbox" data-diplv="${off}" ${on?'checked':''}>跌 ${off}%</label>`,...cols.map(e=>`${fmt(amt(e,k))}<div class="label"${num(e[1].prices?.[k])?' style="color:var(--note)"':''}>${price(dipAt(e[1],k))}</div><div class="label">${input(e[0],k,num(e[1].lots[k]),`跌 ${off}% 張數`)}</div>`),
+      on?`<b>${fmt(total)}</b><div class="label">累計 ${fmt(run)}</div>${cap&&run>rest?`<div class="label" style="color:var(--bad)">超出 ${fmt(run-rest)}</div>`:''}`:'<span class="label">不計</span>'],{cls:on?'':'off'});
   });
-  rows.push(Object.assign(['<b>合計</b>',...plan.map(e=>`<b>${fmt(sum([0,1,2],k=>amt(e,k)))}</b><div class="label">${sum(e[1].lots,num)} 張</div>`),`<b>${fmt(run)}</b>`],{cls:'sum'}));
-  return box+table(['層',...plan.map(([c,v])=>`${esc(c)}<div>${price(v.base)}</div>`),'合計'],rows,'dip')+edit;
+  rows.push(Object.assign(['<b>合計</b>',...cols.map(e=>`<b>${fmt(sum(used,k=>amt(e,k)))}</b><div class="label">${sum(used,k=>num(e[1].lots[k]))} 張</div>`),`<b>${fmt(run)}</b>`],{cls:'sum'}));
+  return box+table(['',...cols.map(([c,v])=>`${esc(c)}<div>${input(c,'base',v.base,'基準價')}</div>`),'合計'],rows,'dip');
 }
-function editDip(id,c){
-  const a=db.accounts.find(x=>x.id===id), i=db.accounts.indexOf(a), v=a.dip?.[c];
-  const fields=[['base','基準價','number']], value={base:v?v.base:priceOf(c).v||''};
-  DIPSTEPS.forEach((off,k)=>{
-    fields.push(['p'+k,`跌 ${off}% 價格`,'number'],['n'+k,`跌 ${off}% 張數`,'number']);
-    value['p'+k]=v?.prices?.[k]||'';value['n'+k]=v?v.lots[k]||'':'';
-  });
-  openForm(accName(i)+'・'+c+' '+stockName(c),fields,value,out=>{
-    const a=db.accounts.find(x=>x.id===id);if(!a)return;
-    const dip={...a.dip}, pos=x=>Math.max(0,num(x));
-    const base=pos(out.base), lots=DIPSTEPS.map((_,k)=>pos(out['n'+k])), prices=DIPSTEPS.map((_,k)=>pos(out['p'+k]));
-    if(base&&lots.some(n=>n)){dip[c]={base,lots};if(prices.some(n=>n))dip[c].prices=prices}else delete dip[c];
-    if(Object.keys(dip).length)a.dip=dip;else delete a.dip;
-  });
-  const els=$('#form').elements, hint=()=>DIPSTEPS.forEach((off,k)=>els['p'+k].placeholder=num(els.base.value)?dipPrice(num(els.base.value),off):'');
-  els.base.oninput=hint;hint();
-  els.base.closest('label').style.gridColumn='1/-1';
+// 表格裡改完一格就存。手指直接點下一格時先不重畫，鍵盤才不會收掉
+function saveDip(el){
+  const c=el.dataset.code, k=el.dataset.dipin;fresh();
+  const a=db.accounts.find(x=>x.id===+el.dataset.owner);if(!a)return;
+  const old=a.dip?.[c], v={base:old?.base||priceOf(c).v||0,lots:[0,1,2].map(i=>num(old?.lots[i]))}, n=Math.max(0,num(el.value));
+  if(old?.prices)v.prices=old.prices;
+  // 基準價改了，舊的自訂價格就不再適用
+  if(k==='base'){if(n&&n!==v.base){v.base=n;delete v.prices}}else v.lots[+k]=n;
+  const dip={...a.dip}, held=stats()[db.accounts.indexOf(a)].h[c];
+  if(v.base&&(held||v.lots.some(Boolean)))dip[c]=v;else delete dip[c];
+  if(Object.keys(dip).length)a.dip=dip;else delete a.dip;
+  save(false,true);
 }
+document.addEventListener('change',e=>{if(e.target.dataset?.dipin!==undefined)saveDip(e.target)});
 document.addEventListener('change',e=>{
-  if(!e.target.dataset?.dip)return;
-  store.set(DIPON,e.target.checked?'1':'0');render();refocus(document.querySelector('[data-dip]'));
+  const off=+e.target.dataset?.diplv;if(!off)return;
+  const list=dipOff().filter(x=>x!==off);if(!e.target.checked)list.push(off);
+  store.set(DIPOFF,JSON.stringify(list));render();refocus(document.querySelector(`[data-diplv="${off}"]`));
 });
 function accountCard(x,i){
   const a=db.accounts[i];
@@ -2238,7 +2240,6 @@ document.addEventListener('click',e=>{
     // 超過可填的數字時，瀏覽器會擋下並提示
     Object.assign($('#form').elements.pct,{min:'0',max:String(room),step:'any'});
   }
-  else if(d.dipedit)editDip(+d.owner,d.dipedit);
   else if(d.price){const c=d.price;openForm(c+' 現價',FORMS.price,db.prices.find(p=>p.stockCode===c)||{},out=>{db.prices=db.prices.filter(p=>p.stockCode!==c);db.prices.push({id:newId(),stockCode:c,price:out.price,date:today()})})}
 });
 // 表格比卡片寬時（例如字體調到特大）整張縮到放得下，右邊的金額才不會被切掉；最多縮到七成，再不夠才左右滑

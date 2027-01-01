@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>股票看板</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
@@ -93,6 +93,7 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 }
 /* 手指或滑鼠操作時，按鈕與勾選框不顯示焦點框；鍵盤操作才顯示 */
 html:not(.kbd) :is(button,a,summary,input[type=checkbox]):is(:focus,:focus-visible){outline:0}
+html{touch-action:pan-x pan-y}
 </style>
 <style id="refined-cream">
 /* 精緻米白（2027-01-01 使用者選定）：只調整外觀，不改功能與版面尺寸。
@@ -529,5 +530,9 @@ document.addEventListener('visibilitychange',()=>document.hidden?stop():start())
 })();
 </script>
 <!-- /dynamic-bg A+C -->
+<script>
+// 手機關閉雙指與點兩下縮放；iPhone 的 Safari 不理會 viewport 的限制，要另外擋掉手勢
+['gesturestart','gesturechange'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
+</script>
 </body>
 </html>
