@@ -94,6 +94,53 @@ dialog.wide{width:min(900px,96vw);max-height:94dvh;padding-bottom:0}
 /* 手指或滑鼠操作時，按鈕與勾選框不顯示焦點框；鍵盤操作才顯示 */
 html:not(.kbd) :is(button,a,summary,input[type=checkbox]):is(:focus,:focus-visible){outline:0}
 </style>
+<style id="refined-cream">
+/* 精緻米白（2027-01-01 使用者選定）：只調整外觀，不改功能與版面尺寸。
+   預設色系變數微調；navy／green 色系的變數權重較高，不受影響，結構質感則三色系共用。 */
+:root{--bg:#f6f1e8;--line:#e4dac9;--soft:#f1e7d5;--hover:#fcf9f3;--own:#fbf4e8;--herosub:#e2d6c4;--hover:#fcf9f3}
+::selection{background:var(--soft);color:var(--main)}
+button,.who label,.who button{transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease,transform .1s ease}
+button:active{transform:scale(.98)}
+dialog{border:1px solid var(--line);box-shadow:0 24px 64px rgba(45,36,26,.28),0 4px 16px rgba(45,36,26,.14)}
+dialog::backdrop{background:rgba(43,35,27,.45);backdrop-filter:blur(3px)}
+input:focus,select:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--main) 16%,transparent)}
+.who label:has(:checked),.who button.on{box-shadow:0 2px 8px rgba(58,47,35,.14)}
+#toast{box-shadow:0 10px 28px rgba(45,36,26,.3);border-radius:12px}
+@media(prefers-reduced-motion:reduce){button,.who label,.who button{transition:none}button:active{transform:none}}
+</style>
+<style id="refined-cream-board">
+header{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px) saturate(1.1);box-shadow:0 1px 0 var(--line),0 6px 18px rgba(58,47,35,.05)}
+header a{background:var(--soft);border-radius:999px;padding:6px 14px}
+header b{font-size:18px;letter-spacing:.02em}
+.list,.idx{border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:16px;box-shadow:0 1px 2px rgba(58,47,35,.05),0 10px 28px rgba(58,47,35,.07)}
+.sum{border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--main) 88%,#fff) 0%,var(--main) 55%,color-mix(in srgb,var(--main) 82%,#000) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 30px rgba(58,47,35,.22)}
+.sum b,.now,.idx b{font-weight:800;letter-spacing:-.01em}
+.sum span{letter-spacing:.05em}
+button.solid{box-shadow:0 2px 8px rgba(58,47,35,.16)}
+th{letter-spacing:.04em}
+@media(min-width:900px){tbody tr:hover{background:var(--hover)}dialog tbody tr:hover{background:none}}
+.notice{border:1px solid color-mix(in srgb,var(--note) 18%,transparent)}
+.tabs button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--main)}
+</style>
+<style id="theme-switch-3">
+/* 三種樣式切換（2027-01-01 使用者要求）：1 精緻米白（預設）／2 森林綠／3 海洋青，
+   沿用既有 data-theme 機制與 localStorage「貸款統計-色系」，原有暖炭古銅／墨藍／原森林綠保留。
+   只換配色變數與動態背景光暈色；結構質感（陰影、圓角、毛玻璃）三種共用，紅漲綠跌不變。 */
+:root{--blob1:233,198,142;--blob2:187,204,168;--blob3:242,206,182;--dot:214,164,92}
+html[data-theme=cream]{--main:#37312b;--bg:#f6f1e8;--card:#fff;--text:#231f1b;--sub:#6a6058;--line:#e4dac9;--soft:#f1e7d5;--warn:#8a5a24;--gold:#a06a2c;--note:#35567a;--notebg:#e6edf5;--mid:#b07a3c;--pale:#e0c7a3;--herosub:#e2d6c4;--hover:#fcf9f3;--own:#fbf4e8;--est1:#cfa878;--est2:#eddcc5;--blob1:233,198,142;--blob2:187,204,168;--blob3:242,206,182;--dot:214,164,92}
+html[data-theme=forest]{--main:#1e5c3f;--bg:#eef4ee;--card:#fff;--text:#17231d;--sub:#55665b;--line:#d9e5da;--soft:#e0efe3;--warn:#a85508;--gold:#1e5c3f;--note:#945500;--notebg:#fdf0d5;--mid:#4f9a72;--pale:#a9d2ba;--herosub:#cfe6d6;--hover:#f7fbf7;--own:#f2f8f0;--est1:#7fb894;--est2:#c8e2d1;--blob1:168,205,175;--blob2:140,190,155;--blob3:205,225,190;--dot:90,150,105}
+html[data-theme=ocean]{--main:#0f6472;--bg:#ecf3f4;--card:#fff;--text:#15262a;--sub:#4f646a;--line:#d5e4e6;--soft:#dceef0;--warn:#a85508;--gold:#0f6472;--note:#945500;--notebg:#fdf0d5;--mid:#3d96a6;--pale:#a5cfd6;--herosub:#cbe6ea;--hover:#f6fafa;--own:#eef7f5;--est1:#74b6c1;--est2:#c4e0e4;--blob1:160,205,215;--blob2:130,190,205;--blob3:190,225,230;--dot:70,150,165}
+html[data-theme=navy]{--blob1:165,195,230;--blob2:140,175,220;--blob3:195,215,240;--dot:90,135,195}
+html[data-theme=green]{--blob1:168,205,175;--blob2:140,190,155;--blob3:205,225,190;--dot:90,150,105}
+/* 動態背景光暈顏色跟著主題走（權重高於 dynamic-bg 區塊的固定色） */
+html #dynbg .b1{background:radial-gradient(circle,rgba(var(--blob1),.50),rgba(var(--blob1),0) 65%)}
+html #dynbg .b2{background:radial-gradient(circle,rgba(var(--blob2),.42),rgba(var(--blob2),0) 65%)}
+html #dynbg .b3{background:radial-gradient(circle,rgba(var(--blob3),.38),rgba(var(--blob3),0) 65%)}
+</style>
+<script>
+/* 三種樣式切換：載入最早時機先套用存好的色系，避免閃爍；沒存過預設 1 精緻米白（cream） */
+(()=>{let v='';try{v=localStorage.getItem('貸款統計-色系')||''}catch{}document.documentElement.setAttribute('data-theme',['cream','forest','ocean','bronze','navy','green'].includes(v)?v:'cream')})();
+</script>
 </head>
 <body>
 <header><div class="in"><a href="./">‹ 財源滾滾</a><b>股票看板</b><span id="when"></span><button id="go">更新</button></div></header>
@@ -106,7 +153,7 @@ const setKey=v=>{byKey=v;document.documentElement.classList.toggle('kbd',v)};
 addEventListener('keydown',()=>setKey(true),true);addEventListener('pointerdown',()=>setKey(false),true);
 const refocus=el=>{if(byKey)el?.focus({preventScroll:true})};
 // 色系跟著財源滾滾的設定走，這一頁只讀不寫；從上一頁回來或另一個分頁改了也會跟著換
-const applyTheme=()=>{let v='';try{v=localStorage.getItem('貸款統計-色系')||''}catch{}document.documentElement.setAttribute('data-theme',['navy','green'].includes(v)?v:'bronze')};
+const applyTheme=()=>{let v='';try{v=localStorage.getItem('貸款統計-色系')||''}catch{}document.documentElement.setAttribute('data-theme',['cream','forest','ocean','bronze','navy','green'].includes(v)?v:'cream')};
 applyTheme();addEventListener('pageshow',applyTheme);addEventListener('storage',applyTheme);
 'use strict';
 // 持股只讀不寫：讀同網站財源滾滾存在這台裝置的資料，已連接雲端時再抓最新版。
@@ -442,5 +489,45 @@ $('#go').onclick=async()=>{const b=$('#go');b.disabled=true;b.textContent='更�
 loadLocal();render();refresh();
 pull().then(()=>{render();refresh()});
 </script>
+<!-- dynamic-bg A+C：A 緩慢流動暖色光影＋C 漂浮光點（2027-01-01 使用者選定）。只加背景層，不改功能；移除本區塊即恢復靜態背景。 -->
+<style>
+#dynbg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+#dynbg i{position:absolute;border-radius:50%;will-change:transform}
+#dynbg .b1{width:58vmax;height:58vmax;top:-24vmax;left:-18vmax;background:radial-gradient(circle,rgba(233,198,142,.50),rgba(233,198,142,0) 65%);animation:dynbg-a 40s ease-in-out infinite alternate}
+#dynbg .b2{width:50vmax;height:50vmax;right:-20vmax;bottom:-26vmax;background:radial-gradient(circle,rgba(187,204,168,.42),rgba(187,204,168,0) 65%);animation:dynbg-b 44s ease-in-out infinite alternate}
+#dynbg .b3{width:40vmax;height:40vmax;left:52%;top:32%;background:radial-gradient(circle,rgba(242,206,182,.38),rgba(242,206,182,0) 65%);animation:dynbg-c 36s ease-in-out infinite alternate}
+@keyframes dynbg-a{from{transform:translate(0,0) scale(1)}to{transform:translate(9vmax,6vmax) scale(1.12)}}
+@keyframes dynbg-b{from{transform:translate(0,0) scale(1.08)}to{transform:translate(-8vmax,-7vmax) scale(.96)}}
+@keyframes dynbg-c{from{transform:translate(0,0) scale(.95)}to{transform:translate(-7vmax,8vmax) scale(1.1)}}
+#dynbg canvas{position:absolute;inset:0;width:100%;height:100%}
+@media(prefers-reduced-motion:reduce){#dynbg i{animation:none}}
+@media print{#dynbg{display:none}}
+</style>
+<div id="dynbg" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><canvas id="dynbg-c"></canvas></div>
+<script>
+(()=>{const cv=document.getElementById('dynbg-c');if(!cv)return;const ctx=cv.getContext('2d');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,pts=[],raf=0,running=false;
+function resize(){const d=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+ const n=Math.max(18,Math.min(42,Math.round(W*H/45000)));
+ pts=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*1.9,
+  vx:(Math.random()-.5)*.12,vy:-(.05+Math.random()*.14),a:.10+Math.random()*.24,
+  warm:Math.random()<.7,ph:Math.random()*6.283}));}
+function draw(t){ctx.clearRect(0,0,W,H);const dot=getComputedStyle(document.documentElement).getPropertyValue('--dot').trim()||'214,164,92';for(const p of pts){
+  const tw=.75+.25*Math.sin(t/1600+p.ph);
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.283);
+  ctx.fillStyle=p.warm?`rgba(${dot},${(p.a*tw).toFixed(3)})`:`rgba(255,252,244,${(p.a*tw).toFixed(3)})`;ctx.fill();
+  if(!reduced){p.x+=p.vx;p.y+=p.vy;
+   if(p.y<-4){p.y=H+4;p.x=Math.random()*W} if(p.x<-4)p.x=W+4; if(p.x>W+4)p.x=-4;}}}
+function loop(t){if(!running)return;draw(t);raf=requestAnimationFrame(loop)}
+function start(){if(reduced||running||document.hidden)return;running=true;raf=requestAnimationFrame(loop)}
+function stop(){running=false;cancelAnimationFrame(raf)}
+resize();
+if(reduced)draw(0);else start();
+addEventListener('resize',()=>{resize();if(reduced)draw(0)});
+document.addEventListener('visibilitychange',()=>document.hidden?stop():start());
+})();
+</script>
+<!-- /dynamic-bg A+C -->
 </body>
 </html>
